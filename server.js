@@ -79,6 +79,7 @@ function fail(req, res, error) {
       ? `The reference file ${file} is not installed. Run "npm run setup" in the Ledgercraft folder, then reload. (${id})`
       : `A file Ledgercraft needs is missing: ${file || "unknown"}. (${id})`, requestId: id });
   }
+  if (error instanceof URIError) return send(res, 400, { error: "Invalid request path" });
   const internal = error instanceof TypeError || error instanceof RangeError || error instanceof ReferenceError || (error instanceof SyntaxError && !/JSON/i.test(message)) || (typeof error?.code === "string" && /^E[A-Z0-9_]+$/.test(error.code));
   if (internal) {
     console.error(`[${id}] ${req.method} ${req.url} internal error:`, error?.stack || error);
@@ -87,7 +88,7 @@ function fail(req, res, error) {
   send(res, 400, { error: message });
 }
 
-async function readBody(req) {
+async function readBody(req, { allowArray = false } = {}) {
   const chunks = [];
   let size = 0;
   const route = req.url.split("?")[0];
@@ -96,17 +97,25 @@ async function readBody(req) {
   else if (route.endsWith("/gst-returns/statements") || route.endsWith("/gst/amendments/save")) limit = 44 * 1024 * 1024;
   else if (route.endsWith("/reconcile-2b")) limit = 32 * 1024 * 1024;
   else if (/\/reconciliation\/(csv-columns|bank-preview|import-statement)$/.test(route)) limit = 8 * 1024 * 1024;
+  const declared = Number(req.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > limit) throw new Error("That request is too large");
   for await (const chunk of req) {
     size += chunk.length;
     if (size > limit) throw new Error("That request is too large");
     chunks.push(chunk);
   }
-  if (!chunks.length) return {};
+  if (!chunks.length || size === 0) return {};
+  let parsed;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    parsed = JSON.parse(text);
   } catch {
     throw new Error("The request was not valid JSON");
   }
+  if (parsed === null || typeof parsed !== "object" || (!allowArray && Array.isArray(parsed))) {
+    throw new Error("The request must be a JSON object");
+  }
+  return parsed;
 }
 
 const referenceResources = {
@@ -244,7 +253,7 @@ async function serveStatic(req, res, urlPath) {
 function reportRange(company, url) {
   const from = url.searchParams.get("from") || company.booksFrom;
   const to = url.searchParams.get("to") || company.booksFrom;
-  if (!isIsoDate(from) || !isIsoDate(to) || from > to) throw new Error("Choose a valid report period");
+  if (!isIsoDate(from) || !isIsoDate(to) || from > to || from < company.booksFrom || to < company.booksFrom) throw new Error("Choose a valid report period");
   return { from, to };
 }
 
@@ -323,6 +332,9 @@ export async function start({ port = 0, dataDir, home, seedFolder, fallbackPorts
         if (req.method === "GET") return send(res, 200, station.get());
         if (req.method === "PUT") {
           const input = await readBody(req);
+          if (("defaultCompany" in input || "loadLastCompany" in input) && gate.actor && gate.actor.role !== "owner") {
+            return send(res, 403, { error: "Only the owner can change workstation startup preferences" });
+          }
           const changes = {};
           for (const field of ["defaultCompany", "lastCompany"]) {
             if (!(field in input)) continue;
@@ -358,7 +370,7 @@ export async function start({ port = 0, dataDir, home, seedFolder, fallbackPorts
         res.end(raw);
         return;
       }
-      const context = { req, res, url, parts, store, dataDir, readBody, send, users, actor: gate.actor, port };
+      const context = { req, res, url, parts, store, dataDir, workstationDir: home || defaultDir, readBody, send, users, actor: gate.actor, port };
       if (await handleImsRoute(context)) return;
       if (await handleSessionRoute(context) || await handleAmendmentRoute(context) || await handleReconciliationRoute(context) || await handleGstExchangeRoute(context) || await handleStockRoute(context) || await handleRcmRoute(context) || await handleItcRoute(context) || await handleGstRoute(context) || await handleTallyRoute(context) || await handleReturnRoute(context) || await handleStatementRoute(context)) return;
       if (await handleBookRoute(context)) return;

@@ -112,9 +112,12 @@ export async function viewBookTool(route, token, ui) {
     return true;
   }
   if (route.name === "cash-bank") {
+    const negCash = (report.negativeCashLedgers || []).length
+      ? `<p class="alert" role="alert">Negative cash balance in ${esc(report.negativeCashLedgers.map(item => `${item.name} (${formatINR(item.paise)} Cr)`).join(", "))}. Cash-in-Hand cannot be below zero; check entry dates and receipts.</p>`
+      : "";
     const balances = report.balances.map((row) => `<tr><th scope="row">${ledgerLink(row)}</th><td class="figure">${money(row.opening.paise)} <span class="dc">${esc(row.opening.dc)}</span></td>${amountCell(row.periodDr)}${amountCell(row.periodCr)}<td class="figure">${closing(row)}</td></tr>`).join("");
     const vouchers = report.rows.map((row) => `<tr><td class="date-cell">${esc(dateLabel(row.date))}</td><td><a class="code" href="#/c/${esc(id)}/v/${encodeURIComponent(row.type)}/${esc(row.id)}">${esc(row.number)}</a></td><td>${esc(row.particulars)}${row.narration ? `<div class="quiet">${esc(row.narration)}</div>` : ""}</td><td class="figure">${money(row.paise)}</td></tr>`).join("");
-    render("Cash & bank book", `${toolbar}${scroll(`<table><thead><tr><th>Account</th><th class="figure">Opening</th><th class="figure">Receipts</th><th class="figure">Payments</th><th class="figure">Closing</th></tr></thead><tbody>${balances || emptyRow(5, `No cash or bank ledger yet. Add one under Cash-in-hand or Bank accounts on the <a href="#/c/${esc(id)}/ledgers">ledgers page</a>.`)}</tbody><tfoot><tr class="total"><th scope="row" colspan="4">Net cash & bank</th><td class="figure">${money(Math.abs(report.cashBank))} <span class="dc">${report.cashBank < 0 ? "Cr" : "Dr"}</span></td></tr></tfoot></table>`)}<h2>Vouchers through cash & bank</h2>${scroll(`<table><thead><tr><th>Date</th><th>Voucher</th><th>Particulars</th><th class="figure">Amount (₹)</th></tr></thead><tbody>${vouchers || emptyRow(4, `No cash or bank vouchers in this period. Widen the period in the top bar, or pass a <a href="#/c/${esc(id)}/v/Receipt">receipt</a> or <a href="#/c/${esc(id)}/v/Payment">payment</a>.`)}</tbody></table>`)}`);
+    render("Cash & bank book", `${toolbar}${negCash}${scroll(`<table><thead><tr><th>Account</th><th class="figure">Opening</th><th class="figure">Receipts</th><th class="figure">Payments</th><th class="figure">Closing</th></tr></thead><tbody>${balances || emptyRow(5, `No cash or bank ledger yet. Add one under Cash-in-hand or Bank accounts on the <a href="#/c/${esc(id)}/ledgers">ledgers page</a>.`)}</tbody><tfoot><tr class="total"><th scope="row" colspan="4">Net cash & bank</th><td class="figure">${money(Math.abs(report.cashBank))} <span class="dc">${report.cashBank < 0 ? "Cr" : "Dr"}</span></td></tr></tfoot></table>`)}<h2>Vouchers through cash & bank</h2>${scroll(`<table><thead><tr><th>Date</th><th>Voucher</th><th>Particulars</th><th class="figure">Amount (₹)</th></tr></thead><tbody>${vouchers || emptyRow(4, `No cash or bank vouchers in this period. Widen the period in the top bar, or pass a <a href="#/c/${esc(id)}/v/Receipt">receipt</a> or <a href="#/c/${esc(id)}/v/Payment">payment</a>.`)}</tbody></table>`)}`);
     return true;
   }
   const partyEmpty = {
@@ -130,7 +133,7 @@ export async function viewBookTool(route, token, ui) {
   const columns = 4 + bucketTemplate.length;
   const partyRow = (row) => {
     const notes = [
-      row.msme && row.msmeOverduePaise ? `<div class="quiet">₹${money(row.msmeOverduePaise)} beyond 45 days</div>` : "",
+      row.msme && row.msmeOverduePaise ? `<div class="quiet">₹${money(row.msmeOverduePaise)} beyond ${row.msmeLimitDays || 45} days</div>` : "",
       row.advancePaise ? `<div class="quiet">₹${money(row.advancePaise)} paid in advance</div>` : "",
     ].join("");
     return `<tr><th scope="row"><a href="#/c/${esc(id)}/parties/${esc(row.ledgerId)}">${esc(row.name)}</a>${row.msme ? ` <span class="pill warn">MSME</span>` : ""}${notes}</th><td class="figure">${closing(row)}</td>${bucketCells(row.ageing)}${amountCell(row.overduePaise || 0)}<td><a class="button ghost" href="#/c/${esc(id)}/ledger/${esc(row.ledgerId)}" aria-label="Ledger report for ${esc(row.name)}">Ledger</a></td></tr>`;
@@ -153,9 +156,9 @@ export async function viewBookTool(route, token, ui) {
   if (visible.some(([key]) => key === "creditors")) {
     tiles.push(tile(report.payable < 0 ? "Supplier advances" : "Net payable", report.payable));
     tiles.push(tile("Payable overdue", ageing.payable?.overduePaise || 0));
-    if (report.msmeOverduePaise) tiles.push(tile("MSME beyond 45 days", report.msmeOverduePaise));
+    if (report.msmeOverduePaise) tiles.push(tile("MSME Sec 43B(h) overdue", report.msmeOverduePaise));
   }
-  const explain = `<p class="subsection-intro">Balances on ${esc(dateLabel(report.asOf || range.to))}. Ageing columns count days past each bill's due date: the due date saved on the bill, otherwise the bill date plus the party's credit days. Overdue is the part more than 30 days past due.${report.msmeOverduePaise ? " MSME amounts are unpaid more than 45 days after the bill date." : ""}</p>`;
+  const explain = `<p class="subsection-intro">Balances on ${esc(dateLabel(report.asOf || range.to))}. Ageing columns count days past each bill's due date: the due date saved on the bill, otherwise the bill date plus the party's credit days. Overdue is the part more than 30 days past due.${report.msmeOverduePaise ? " MSME amounts are unpaid beyond their Section 43B(h) limit (up to 45 days with a written agreement, or 15 days without one)." : ""}</p>`;
   render(route.detail === "debtors" ? "Receivables" : route.detail === "creditors" ? "Payables" : "Outstanding balances", `${toolbar}<div class="summary-strip">${tiles.join("")}</div>${explain}${body}`);
   return true;
 }

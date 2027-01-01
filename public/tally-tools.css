@@ -16,7 +16,7 @@
 .tally-issues li { margin: 8px 0; max-width: 80ch; }
 .tally-issues .pill { margin-right: 6px; }
 
-.tally-opening-scope, .tally-gst-preview { max-width: 70ch; }
+.tally-opening-scope, .tally-gst-preview, .tally-bill-preview { max-width: 70ch; }
 .tally-opening-scope .pill { margin-right: 6px; }
 
 .tally-choice .form-grid label > span { color: var(--ink); }

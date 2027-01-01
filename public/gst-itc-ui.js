@@ -150,8 +150,11 @@ function bindReview(ctx) {
     try { for (const row of activeRows()) for (const head of HEADS) amount += parseRupees(row.querySelector(`[data-itc-head="${head}"]`).value || '0'); }
     catch { form.querySelector('[data-itc-total]').textContent = 'Enter amounts in rupees and paise.'; return; }
     form.querySelector('[data-itc-total]').textContent = `Decision amount ₹${formatINR(amount)}`;
-    const unavailable = chosenStatement()?.availability === 'N' && ['claim', 'reclaim', 'prior-claim'].includes(form.elements.action.value);
-    const claimDate = form.elements.action.value === 'prior-claim' ? form.elements.priorClaimDate.value : form.elements.date.value;
+    const actionValue = form.elements.action.value;
+    const isClaiming = ['claim', 'reclaim', 'prior-claim'].includes(actionValue) || form.elements.reportingMode.value === 'gross-and-reversal';
+    const stmt = chosenStatement();
+    const unavailable = isClaiming && (stmt?.availability === 'N' || ['reject', 'pending'].includes(stmt?.ims?.action) || ['Duplicate', 'Ambiguous'].includes(stmt?.matchStatus) || selected.compositionDealer || selected.posRestricted || ['reject', 'pending'].includes(selected.ims?.action));
+    const claimDate = actionValue === 'prior-claim' ? form.elements.priorClaimDate.value : form.elements.date.value;
     const pendingReceipt = needsServiceReceipt() && activeRows().some(row => {
       const receipt = allocationRows[Number(row.dataset.itcRow)].serviceReceipt;
       if (!receipt) return false;
@@ -160,6 +163,15 @@ function bindReview(ctx) {
       return !fields?.querySelector('[data-itc-service-received]')?.checked || !fields.querySelector('[data-itc-service-date]')?.value || fields.querySelector('[data-itc-service-date]').value > claimDate || !fields.querySelector('[data-itc-service-reference]')?.value.trim();
     });
     saveButton.disabled = !amount || unavailable || pendingReceipt || selected.type === 'Credit Note' && selected.creditSettled;
+    if (unavailable) {
+      const why = selected.compositionDealer ? 'Composition supplier purchases cannot be claimed (section 17(5)(e)).'
+        : selected.posRestricted ? 'Place-of-supply restriction applies (Table 4(D)(2)). Record a permanent pos-restriction review instead.'
+        : ['reject', 'pending'].includes(selected.ims?.action) ? `This document is ${selected.ims.action === 'reject' ? 'rejected' : 'pending'} on IMS.`
+        : ['reject', 'pending'].includes(stmt?.ims?.action) ? `This statement row is ${stmt.ims.action === 'reject' ? 'rejected' : 'pending'} on IMS.`
+        : ['Duplicate', 'Ambiguous'].includes(stmt?.matchStatus) ? `This statement row is ${stmt.matchStatus}; reconcile it before claiming.`
+        : 'The selected GSTR-2B row marks ITC as not available.';
+      form.querySelector('[data-itc-total]').textContent += ` · ${why}`;
+    }
   };
   function renderAllocations() {
     const action = form.elements.action.value;

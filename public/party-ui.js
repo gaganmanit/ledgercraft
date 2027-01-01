@@ -56,7 +56,7 @@ async function viewIndex(route, token, context) {
   const buckets = list => headBuckets.map(head => money((list || []).find(bucket => bucket.label === head.label)?.paise || 0)).join("");
   const rowHtml = row => {
     const msme = row.msme ? ` <span class="pill warn">MSME</span>` : "";
-    const msmeLate = row.msme && row.msmeOverduePaise ? `<small>₹${esc(formatINR(row.msmeOverduePaise))} unpaid more than 45 days after the bill date</small>` : "";
+    const msmeLate = row.msme && row.msmeOverduePaise ? `<small>₹${esc(formatINR(row.msmeOverduePaise))} unpaid more than ${row.msmeLimitDays || 45} days after the bill date</small>` : "";
     const terms = row.creditDays ? `<small>${esc(dayCount(row.creditDays))} credit</small>` : "";
     return `<tr data-party-row data-search="${esc(`${row.name} ${row.sideLabel} ${row.msme ? "msme" : ""}`.toLowerCase())}">
       <th scope="row"><a href="${withQuery(`${book}/parties/${encodeURIComponent(row.ledgerId)}`, range)}">${esc(row.name)}</a>${msme}${terms}${msmeLate}</th>
@@ -78,7 +78,7 @@ async function viewIndex(route, token, context) {
       <tbody>${rows.map(rowHtml).join("")}<tr data-party-empty hidden data-export-skip><td colspan="${columns}" class="quiet">No party matches this search. Clear it to see every party.</td></tr></tbody>
       <tfoot>${report.debtors?.length ? totalRow("Total receivable", report.receivable, "receivable") : ""}${report.creditors?.length ? totalRow("Total payable", report.payable, "payable") : ""}</tfoot></table></div>
       ${advances.length ? `<p class="quiet">${advances.join(" ")}</p>` : ""}
-      ${report.msmeOverduePaise ? `<ul class="attention-rule"><li>₹${esc(formatINR(report.msmeOverduePaise))} owed to MSME suppliers is unpaid more than 45 days after the bill date. Under Section 43B(h) of the Income-tax Act it is deductible only in the year it is paid.</li></ul>` : ""}`
+      ${report.msmeOverduePaise ? `<ul class="attention-rule"><li>₹${esc(formatINR(report.msmeOverduePaise))} owed to MSME suppliers is unpaid beyond their Section 43B(h) payment limit. Under Section 43B(h) of the Income-tax Act it is deductible only in the year it is paid.</li></ul>` : ""}`
     : `<p class="empty">No sundry debtor or creditor has a balance at ${esc(dateLabel(to))}. Parties appear here once a sale, purchase, receipt or opening balance is posted to a ledger under Sundry Debtors or Sundry Creditors. <a href="${book}/ledgers">Open ledgers</a></p>`;
   document.title = `Party statements · ${company.name}`;
   root.innerHTML = page({ company, title: "Party statements",
@@ -142,7 +142,7 @@ async function viewStatement(route, token, context) {
         ${amount(item.openPaise)}</tr>`).join("")}</tbody></table></div>`
     : `<p class="quiet">Nothing is open for this party at ${esc(dateLabel(ageing.asOf || to))}.</p>`;
   const msmeNote = party.msme && party.side === "payable" && ageing.msmeOverduePaise
-    ? `<ul class="attention-rule"><li>₹${esc(formatINR(ageing.msmeOverduePaise))} is unpaid more than 45 days after the bill date. Under Section 43B(h) of the Income-tax Act it is deductible only in the year it is paid.</li></ul>` : "";
+    ? `<ul class="attention-rule"><li>₹${esc(formatINR(ageing.msmeOverduePaise))} is unpaid more than ${ageing.msmeLimitDays || party.msmeLimitDays || 45} days after the bill date. Under Section 43B(h) of the Income-tax Act it is deductible only in the year it is paid.</li></ul>` : "";
   const csvHref = withQuery(`${base}/parties/${encodeURIComponent(ledgerId)}/statement.csv`, { from, to });
   const here = `${book}/parties/${encodeURIComponent(ledgerId)}`;
   document.title = `${party.name} statement · ${company.name}`;

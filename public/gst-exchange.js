@@ -47,9 +47,10 @@ export async function viewGstExchange(route, token, ui) {
       ? `<a class="ink-link" data-download="${kind}" href="${base}/${kind}" download>${title}</a>`
       : `<a class="button ghost" data-download="${kind}" role="link" aria-disabled="true" aria-describedby="${reasonId}">${title}</a><p class="hint" id="${reasonId}">${esc(reason)}</p>`}</div>`;
   };
+  const validHistorical = s => s === "signature-verified" || s === "historical-signature-match";
   const proofPill = record => record.trust === "signature-verified"
     ? '<span class="pill ok">Official production signature verified</span>'
-    : record.signature?.status === "historical-signature-match"
+    : (validHistorical(record.signature?.status) && (record.kind !== "irp" || validHistorical(record.qr?.signature?.status)))
       ? '<span class="pill ok">Historical official signature matches</span>'
       : '<span class="pill">Imported report</span>';
   const bindingText = record => record.binding === "submitted-request-with-reported-result"
@@ -69,7 +70,7 @@ export async function viewGstExchange(route, token, ui) {
     <div class="summary-strip exchange-identity">
       <div><span>Invoice</span><strong class="code">${esc(invoice.number)}</strong></div>
       <div><span>Invoice date</span><strong>${esc(dateLabel(invoice.date))}</strong></div>
-      <div><span>Invoice total</span><strong>₹ ${esc(formatINR(invoice.totals.totalPaise))}</strong></div>
+      <div><span>Invoice total</span><strong>₹ ${esc(formatINR(invoice.totals.totalPaise + (invoice.roundOffPaise || 0)))}</strong></div>
     </div>
     <form id="exchange-preparation" class="exchange-form">
       ${address("seller", "Supplier")}${address("buyer", "Recipient")}
@@ -91,6 +92,7 @@ export async function viewGstExchange(route, token, ui) {
     </form>
     <section class="subsection exchange-section"><h2>Prepare a submission file</h2>
       <p class="subsection-intro">Each file is built from the last saved preparation. Upload it on the government portal yourself.</p>
+      ${state.ewaybillThreshold ? `<p class="notice"><span class="pill ${state.ewaybillThreshold.mandatory ? "warn" : state.ewaybillThreshold.allExemptGoods ? "info" : "ok"}">${state.ewaybillThreshold.mandatory ? "E-way bill mandatory" : state.ewaybillThreshold.allExemptGoods ? "Exempt under Rule 138(14)" : "Voluntary (≤ ₹50,000)"}</span> Taxable goods consignment value: <strong>₹ ${esc(formatINR(state.ewaybillThreshold.consignmentValuePaise))}</strong> (threshold ₹ ${esc(formatINR(state.ewaybillThreshold.thresholdPaise))}).</p>` : ""}
       <div class="exchange-downloads">${download("irp", "Download IRP bulk JSON")}${download("ewaybill", state.movementMode === "combined" ? "Download IRP invoice with e-way bill details" : state.movementMode === "by-irn" ? "Download e-way bill by IRN JSON" : "Download NIC e-way bill API JSON")}</div>
     </section>
     <section class="subsection exchange-section"><h2>Import the official result</h2>

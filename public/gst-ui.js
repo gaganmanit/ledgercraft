@@ -422,6 +422,10 @@ function controlProblem(control) {
 async function composeInvoice(context) {
   const { route, token, ui, state, base, book, render, field, addressField, stateOptions, registrationOptions, money, showError } = context;
   const { root, api, still, esc } = ui;
+  if (ui.canWrite && !ui.canWrite()) {
+    render("New invoice", `<p class="empty">Your role can view these books but not record new GST invoices.</p><p class="actions"><a class="ink-link" href="${book}/gst-register">Open invoice register</a></p>`, "In");
+    return;
+  }
   const { company, registrations, parties, items, invoices } = state;
   const godowns = state.godowns?.length ? state.godowns : [{ id: "main", name: "Main Location" }];
   if (!registrations.length || !parties.length || !items.length) {

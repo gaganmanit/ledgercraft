@@ -194,8 +194,12 @@ export function showMatches(target, result, { esc, href, formatINR }) {
     const earlier = ims.source === "recorded" && !ims.inherited ? history.slice(0, -1) : history;
     if (earlier.length) parts.push(`<details class="ims-history"><summary>Earlier actions <small>${earlier.length}</small></summary><ol>${earlier.slice().reverse().map(item => `<li><span class="pill${IMS_TONE[item.action] ? " " + IMS_TONE[item.action] : ""}">${esc(IMS_LABEL[item.action] || item.action)}</span> on ${esc(dateLabel(item.at))}.${item.reason ? ` ${esc(item.reason)}` : ""}<small>Recorded ${esc(whenLabel(item.recordedAt))}</small></li>`).join("")}</ol></details>`);
     if (statement && canEdit && r.rowKey) {
-      const open = openKey === r.rowKey;
-      parts.push(`<div><button type="button" class="ghost" data-ims-open="${esc(r.rowKey)}" aria-expanded="${open}" aria-controls="ims-form-${esc(r.rowKey.slice(0, 16))}">${ims.source === "recorded" && !ims.inherited ? "Change action" : "Record action"}</button></div>`);
+      if (r.values?.reverseCharge?.portal === "Y") {
+        parts.push(`<div class="quiet">Reverse charge (outside IMS)</div>`);
+      } else {
+        const open = openKey === r.rowKey;
+        parts.push(`<div><button type="button" class="ghost" data-ims-open="${esc(r.rowKey)}" aria-expanded="${open}" aria-controls="ims-form-${esc(r.rowKey.slice(0, 16))}">${ims.source === "recorded" && !ims.inherited ? "Change action" : "Record action"}</button></div>`);
+      }
     }
     return parts.join("");
   }
@@ -209,17 +213,19 @@ export function showMatches(target, result, { esc, href, formatINR }) {
   const draftKey = rowKey => `ledgercraft-ims-draft:${statement?.id}:${rowKey}`;
   function formRow(r) {
     const draft = readDraft(draftKey(r.rowKey)) || {};
+    const disallowPending = r.type === "Credit Note" || (["b2ba", "cdnra"].includes(r.section) && Number.isFinite(r.bookValue) && Number.isFinite(r.portalValue) && r.portalValue < r.bookValue);
+    const allowedActions = disallowPending ? IMS_ACTIONS.filter(value => value !== "pending") : IMS_ACTIONS;
     const current = r.ims?.source === "recorded" && !r.ims.inherited ? r.ims.action : "";
-    const action = IMS_ACTIONS.includes(draft.action) ? draft.action : current || "accept";
+    const chosen = allowedActions.includes(draft.action) ? draft.action : (allowedActions.includes(current) ? current : "accept");
     const today = todayISO();
     const at = /^\d{4}-\d{2}-\d{2}$/.test(draft.at || "") ? draft.at : today < r.date ? r.date : today;
     return `<tr class="ims-form-row" id="ims-form-${esc(r.rowKey.slice(0, 16))}"><td colspan="8"><form class="ims-action-form" data-ims-form="${esc(r.rowKey)}">
       <p class="form-message alert" role="alert" tabindex="-1" data-form-error></p>
       <fieldset><legend>IMS action for <span class="code">${esc(r.number)}</span> from <span class="code">${esc(r.gstin)}</span></legend>
-      <div class="ims-action-fields"><label>Action <select name="action">${IMS_ACTIONS.map(value => `<option value="${value}"${value === action ? " selected" : ""}>${esc(IMS_CHOICE[value])}</option>`).join("")}</select></label>
+      <div class="ims-action-fields"><label>Action <select name="action">${allowedActions.map(value => `<option value="${value}"${value === chosen ? " selected" : ""}>${esc(IMS_CHOICE[value])}</option>`).join("")}</select></label>
       <label>Action date <input type="date" name="at" required value="${esc(at)}" min="${esc(r.date)}"></label>
       <label>Reason <input name="reason" maxlength="240" autocomplete="off" value="${esc(draft.reason || "")}" aria-describedby="ims-reason-note-${esc(r.rowKey.slice(0, 16))}"></label></div>
-      <p class="form-note" id="ims-reason-note-${esc(r.rowKey.slice(0, 16))}">Give a reason of 3 to 240 characters to reject a document or keep it pending. Rejected and pending documents are left out of available ITC.</p>
+      <p class="form-note" id="ims-reason-note-${esc(r.rowKey.slice(0, 16))}">Give a reason of 3 to 240 characters to reject a document or keep it pending. Rejected and pending documents are left out of available ITC.${disallowPending ? " Keep pending is unavailable for credit notes and downward amendments." : ""}</p>
       <div class="actions"><button type="submit">Record IMS action</button><button type="button" class="ghost" data-ims-cancel>Cancel</button></div>
       </fieldset></form></td></tr>`;
   }

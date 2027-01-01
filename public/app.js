@@ -53,13 +53,24 @@ function applyRole() {
   if (role) document.documentElement.dataset.role = role;
   else delete document.documentElement.dataset.role;
 }
+function clearUserDrafts() {
+  sessionStorage.clear();
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && /^(financer-|ledgercraft-(?!theme$))/.test(k)) keys.push(k);
+    }
+    for (const k of keys) localStorage.removeItem(k);
+  } catch { /* ignore unavailable storage */ }
+}
 function setSession(next) {
   const previous = sessionStorage.getItem("ledgercraft-user") || "";
   session.signInRequired = Boolean(next.signInRequired);
   session.user = next.user || null;
   if (session.user) {
     /* Drafts and periods on a shared Mac belong to the person who typed them. */
-    if (previous && previous !== session.user.id) sessionStorage.clear();
+    if (previous && previous !== session.user.id) clearUserDrafts();
     sessionStorage.setItem("ledgercraft-user", session.user.id);
   }
   applyRole();
@@ -139,23 +150,24 @@ function focusNext(form, from) {
 const TEXT_LIKE = new Set(["text", "search", "tel", "url", "email", "password", "number"]);
 
 function parseRoute() {
+  const safeDecode = (segment) => { try { return decodeURIComponent(segment); } catch { return segment; } };
   const parts = (location.hash.split("?")[0].replace(/^#/, "") || "/").split("/").filter(Boolean);
   if (parts[0] === "tally-import") return { name: "tally-import" };
   if (parts[0] === "transfer") return { name: "transfer" };
   if (parts[0] === "users") return { name: "users" };
   if (parts[0] !== "c" || !parts[1]) return { name: "index" };
-  const id = decodeURIComponent(parts[1]);
+  const id = safeDecode(parts[1]);
   const section = parts[2] || "home";
   if (section === "v") {
     return {
       name: "voucher",
       id,
-      type: decodeURIComponent(parts[3] || "Receipt"),
-      voucherId: parts[4] ? decodeURIComponent(parts[4]) : "",
+      type: safeDecode(parts[3] || "Receipt"),
+      voucherId: parts[4] ? safeDecode(parts[4]) : "",
     };
   }
-  if (section === "ledger") return { name: "ledger", id, ledgerId: decodeURIComponent(parts[3] || "") };
-  return { name: section, id, detail: decodeURIComponent(parts[3] || "") };
+  if (section === "ledger") return { name: "ledger", id, ledgerId: safeDecode(parts[3] || "") };
+  return { name: section, id, detail: safeDecode(parts[3] || "") };
 }
 
 function fyStart(iso) {
@@ -541,7 +553,7 @@ async function viewIndex(token, error = "") {
     lede: "Open a book or start a new company.",
     error,
     body: `${list}
-      ${canWrite() ? `<form class="launch-pref" id="launch-pref"><label>On launch
+      ${isOwner() ? `<form class="launch-pref" id="launch-pref"><label>On launch
         <select name="launch"><option value="last"${settings.loadLastCompany ? " selected" : ""}>Reopen the last company</option><option value=""${!settings.loadLastCompany && !settings.defaultCompany ? " selected" : ""}>Choose a company</option>
         ${companies.map(c => `<option value="${esc(c.id)}"${!settings.loadLastCompany && settings.defaultCompany === c.id ? " selected" : ""}>Open ${esc(c.name)}${bookDetail(c) ? " (" + esc(bookDetail(c)) + ")" : ""}</option>`).join("")}</select></label><button type="submit" class="ghost">Save preference</button><span role="status"></span></form>` : ""}
       ${isOwner() ? `<form class="foot-form" id="new-company">
@@ -640,6 +652,7 @@ async function viewHome(token, id) {
       <div class="profit-rule"><span>${review.netProfit < 0 ? "Net loss" : "Net profit"} <small>${esc(dateLabel(range.from))} – ${esc(dateLabel(range.to))}</small></span><a href="${book}/pl">${review.netProfit === null ? "Stock valuation pending" : esc(money(review.netProfit))}</a></div>
       ${review.workbookOpeningScope ? `<p class="quiet"><a href="${book}/tally-source">Tally workbook basis</a> · ${esc(review.workbookOpeningScope.message)}</p>` : ""}
       ${review.difference ? `<p class="alert"><a href="${book}/tb">Opening balances differ by ${esc(money(review.difference))}. Review trial balance</a></p>` : ""}
+      ${(review.negativeCashLedgers || []).length ? `<p class="alert" role="alert"><a href="${book}/cash-bank">Negative cash balance in ${esc(review.negativeCashLedgers.map(item => `${item.name} (${formatINR(item.paise)} Cr)`).join(", "))}.</a> Cash-in-Hand cannot be below zero; check entry dates and receipts.</p>` : ""}
       <section class="review-attention" aria-labelledby="attention-title"><div class="section-title"><h2 id="attention-title">Needs attention</h2></div><div data-attention aria-live="polite" aria-busy="true"><p class="quiet">Checking GST returns, receivables, bank statements, purchase credit and stock.</p></div></section>
       <section class="latest"><div class="section-title"><h2>Recent vouchers</h2></div>
       ${review.latest.length ? `<table><thead><tr><th>Date</th><th>Voucher</th><th>Particulars</th><th class="figure">Amount (₹)</th></tr></thead><tbody>${review.latest.map(v => `<tr><td class="date-cell">${esc(dateLabel(v.date))}</td><td><a class="voucher-ref" href="${book}/v/${encodeURIComponent(v.type)}/${encodeURIComponent(v.id)}">${esc(v.number)}</a></td><td>${esc(v.narration || v.particulars)}</td><td class="figure">${esc(formatINR(v.paise))}</td></tr>`).join("")}</tbody></table>` : '<p class="empty">No vouchers in this period.</p>'}</section>` });
@@ -862,7 +875,10 @@ async function viewLedgers(token, id) {
     if (!kind.creditor && !kind.debtor) return "";
     const parts = [];
     if (Number.isInteger(ledger.creditDays)) parts.push(`${ledger.creditDays} credit ${ledger.creditDays === 1 ? "day" : "days"}`);
-    if (kind.creditor && ledger.msme === true) parts.push("MSME");
+    if (kind.creditor && ledger.msme === true) {
+      const details = [ledger.msmeCategory, ledger.msmeCategory !== "medium" && ledger.msmeAgreement === false ? "15-day" : ""].filter(Boolean);
+      parts.push(details.length ? `MSME (${details.join(", ")})` : "MSME");
+    }
     return parts.join(", ");
   };
   const rows = company.ledgers.slice().sort((a, b) => a.name.localeCompare(b.name)).map((ledger) => `<tr data-ledger-row data-search="${esc(`${ledger.name} ${groupPath(company, ledger.groupId)} ${termsText(ledger)}`.toLowerCase())}">
@@ -880,7 +896,9 @@ async function viewLedgers(token, id) {
         <label>Side <select name="openingDc"><option value="Dr">Debit</option><option value="Cr">Credit</option></select></label>
         <label data-credit-days hidden>Credit days <input name="creditDays" type="number" min="0" max="3650" step="1" inputmode="numeric" placeholder="0" aria-describedby="credit-days-note" /></label>
         <p class="field-note" id="credit-days-note" data-credit-days hidden>Statements and ageing add these days to each bill date to find when it falls due. Leave blank for payment on the bill date.</p>
-        <label class="check" data-msme-field hidden><input type="checkbox" name="msme" /><span>Registered MSME supplier (45-day payment rule)<small>Bills unpaid more than 45 days after their date are flagged, because Section 43B(h) of the Income-tax Act allows them as an expense only in the year they are paid.</small></span></label>
+        <label class="check" data-msme-field hidden><input type="checkbox" name="msme" /><span>Registered MSME supplier (Section 43B(h))<small>Micro and small supplier bills unpaid beyond their Section 15 limit (15 days without a written agreement, or up to 45 days with one) are flagged under Section 43B(h) of the Income-tax Act.</small></span></label>
+        <label data-msme-details hidden>MSME category <select name="msmeCategory"><option value="">Micro or small (default)</option><option value="micro">Micro enterprise</option><option value="small">Small enterprise</option><option value="medium">Medium enterprise (outside Sec 43B(h))</option></select></label>
+        <label class="check" data-msme-details hidden><input type="checkbox" name="msmeAgreement" checked /><span>Written payment agreement in place (up to 45-day limit)<small>Untick when there is no written agreement; Section 15 of the MSMED Act then caps payment at 15 days.</small></span></label>
         <label data-opening-reason hidden>Reason for correcting the opening balance <textarea name="reason" maxlength="240" rows="2" placeholder="For example: audited opening balance for FY 2026-27 received from the CA"></textarea><small class="field-note" id="opening-note">Vouchers already use this ledger. A correction needs a reason of 10 to 240 characters and is written to the edit log.</small></label>
         <div class="actions"><button type="submit">Add the ledger</button><button type="button" class="ghost" id="ledger-cancel" hidden>Cancel edit</button><button type="button" class="danger" id="ledger-remove" hidden>Remove ledger</button></div>
       </form>` : ""}` });
@@ -899,9 +917,14 @@ async function viewLedgers(token, id) {
     const kind = partyKind(form.elements.groupId.value);
     for (const field of form.querySelectorAll("[data-credit-days]")) field.hidden = !(kind.creditor || kind.debtor);
     form.querySelector("[data-msme-field]").hidden = !kind.creditor;
+    const showDetails = kind.creditor && form.elements.msme.checked;
+    for (const field of form.querySelectorAll("[data-msme-details]")) field.hidden = !showDetails;
+    form.elements.msmeAgreement.disabled = !showDetails || form.elements.msmeCategory.value === "medium";
     return kind;
   };
   form.elements.groupId.addEventListener("change", showTerms);
+  form.elements.msme.addEventListener("change", showTerms);
+  form.elements.msmeCategory.addEventListener("change", showTerms);
   showTerms();
   for (const button of document.querySelectorAll("[data-edit-ledger]")) button.addEventListener("click", () => {
     if (saving || !discardChanges()) return;
@@ -914,6 +937,8 @@ async function viewLedgers(token, id) {
     form.elements.openingDc.value = editing.opening.dc;
     form.elements.creditDays.value = Number.isInteger(editing.creditDays) ? String(editing.creditDays) : "";
     form.elements.msme.checked = editing.msme === true;
+    form.elements.msmeCategory.value = editing.msmeCategory || "";
+    form.elements.msmeAgreement.checked = editing.msmeAgreement !== false;
     showTerms();
     form.elements.reason.value = "";
     form.querySelector("[data-opening-reason]").hidden = !used;
@@ -932,7 +957,13 @@ async function viewLedgers(token, id) {
     button.disabled = true;
     const kind = showTerms();
     const days = form.elements.creditDays.value.trim();
-    const terms = { creditDays: (kind.creditor || kind.debtor) && days !== "" ? Number(days) : null, msme: kind.creditor ? form.elements.msme.checked : false };
+    const isMsme = kind.creditor && form.elements.msme.checked;
+    const terms = {
+      creditDays: (kind.creditor || kind.debtor) && days !== "" ? Number(days) : null,
+      msme: isMsme,
+      msmeCategory: isMsme && form.elements.msmeCategory.value ? form.elements.msmeCategory.value : null,
+      ...(isMsme ? { msmeAgreement: form.elements.msmeAgreement.checked } : {}),
+    };
     const unlock = lockEntryForm(form);
     try {
       const saved = await api(`/api/companies/${encodeURIComponent(id)}/ledgers${editing ? `/${encodeURIComponent(editing.id)}` : ""}`, {
@@ -1616,7 +1647,7 @@ async function signOut() {
   try { await api("/api/session", { method: "DELETE" }); }
   catch (error) { if (!error.signIn) { showAlert(error.message); return; } }
   /* The next person at this Mac starts with no drafts or periods from this one. */
-  sessionStorage.clear();
+  clearUserDrafts();
   book = null;
   needSignIn();
 }

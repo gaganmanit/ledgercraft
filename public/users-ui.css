@@ -29,7 +29,7 @@
 html[data-role="viewer"] .sheet form:not(.toolbar):not(.period-control):not([role="search"]):not(#numbering-form):not(.lock-form):not(#gst-registration):not(#gst-turnover):not(#gst-irp-policy):not(#stock-item-settings):not(#stock-integration):not(#gstr3b-header),
 html[data-role="viewer"] .new-voucher-menu,
 html[data-role="viewer"] .sheet button.danger,
-html[data-role="viewer"] .sheet a[href$="/gst-invoice"],
+html[data-role="viewer"] .sheet a[href*="/gst-invoice"],
 html[data-role="viewer"] [data-confirm-bank-match],
 html[data-role="viewer"] [data-import-reviewed],
 html[data-role="viewer"] [data-amendment-save],
