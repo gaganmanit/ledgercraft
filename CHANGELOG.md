@@ -2,6 +2,29 @@
 
 All notable changes to Ledgercraft are recorded here. Dates are dd-mm-yyyy.
 
+## 1.9.0 — 01-01-2027
+
+### Books, audit and integrity
+- Added explicit state machines for GST ITC flows and outward return amendment lifecycles (`lib/state-machine.js`, `lib/gst-itc-flows.js`, `lib/gst-amendment-lifecycle.js`, `lib/edit-log-view.js`).
+- Tightened voucher guardrails: wash-entry and cash-only Payment/Receipt/Note checks, Fixed Asset purchases, case-insensitive duplicate numbering, bounded `nextNumberFor` rollover at `Number.MAX_SAFE_INTEGER` and the 24-character limit, strict money/date parsing, `-0` normalization, and `partyStatement` contra filtering.
+- Hardened durability and audit controls: `prepareAudit` preflight before disk writes, 0-byte/blank-line and user-entity backup checks in `auditBackup`/`checkedAuditBackup`, mid-month GST and `stock.masters` period locks, MSME and credit-term optimistic concurrency checks on ledger edits/deletes, recursive forbidden-key and allowlist checks in `validateTransfer` (retaining Tally `ledger.tally` metadata), and CSV tab/formula neutralization across statement, worksheet, and table exports.
+
+### GST, returns, RCM, ITC and IMS
+- Expanded Section 34 credit review for SEWP/WPAY supplies, pre-`01-10-2025` post-supply discount ITC reversal confirmation, and cross-register GSTR-9 cutoffs.
+- Hardened outward amendments with native service `uqc: "NA"` normalization, prior-filed tax-head validation ordered after the supply-type lock, duplicate-number composite keys (`cdnra`/`cdnura`), and holding of unlinked unregistered domestic notes out of returns and Table 3.2.
+- Updated GSTR-3B for quarterly QRMP and ₹5 crore checks, negative `itc_avl` exemption, single-step BigInt Section 170 interest rounding, quarterly Rule 86B 1% cash floor limited to `> ₹50 lakh` months' positive forward output tax, and preserved domain validation errors on array payloads to `POST .../3b/settings`.
+- Completed the RCM `itc-reclaim` workflow (backend and UI), chronology guards on writes (keeping credit notes awaiting reversal replayable), PoS restrictions, credit-note reversal cap, unclassified reversal lockout, `liabilityDate` allocation, and dated document filtering.
+- Fixed Rule 36(4) cumulative/tolerance enforcement, `isNetPositiveGrossClaim`, duplicate/ambiguous GSTR-2B detection, RCM credit-note `-1` sign, `b2ba`/portal IMS inheritance blocking, downward-tax `pending` ban, `rule37Watch` RCM/CN splits, and exchange checks (88-prefix TRANSIN, vehicle plate regex, Rule 138(14) exempt goods, Part-A/non-Road stripping, JWS parsing, and PascalCase acknowledgement status).
+
+### Ageing, stock, banking and Tally
+- Added Section 43B(h) MSME audit (15-day/45-day limits, micro/small/medium categories, unpaid opening and late-booked bills), cross-FY bill-wise date guards, Tally split-bill GST references, and atomic carried `audit.jsonl` on Tally import.
+- Fixed FIFO godown transfer shortage cost preservation, moving-average positive-lot costing and rebalance, and multi-batch same-day shortage checks.
+- Hardened bank-rule ReDoS regex validation (covering bounded repeats on risky groups while allowing disjoint character classes like `/^NEFT\s+[A-Z0-9]+$/`) and two-column bank CSV `Dr`/`Cr` checks.
+
+### Security and interface
+- Persisted revoked sessions across restarts, queued hash-chained `workstation-audit.jsonl` logging for user changes, hardened sign-in throttling and NFC username normalization, added Fetch Metadata and encoded `index.html` blocking, and moved the locked start-link screen to CSP-clean CSS (`body[data-locked-screen]`).
+- Added cross-tab draft clearing, company-scoped backup warning banners, `still(token)` / session-expiry guards, role-based input disabling on read-only forms, and removed 25 unused CSS classes (retaining the `gst-preview-total` UI test hook).
+
 ## 1.8.0 — 09-11-2026
 
 ### GST
