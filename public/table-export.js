@@ -2,7 +2,7 @@
 // The pure functions (toCsv, csvFileName, pagingNote, gstCalendar, dueSentence) take plain data.
 // The DOM functions (sheetModel, downloadCsv, setExportRows) read the rendered sheet.
 
-const FORMULA_START = /^[=+@\t\r-]/;
+const FORMULA_START = /^(?:[\t\r\n]|[\s]*[=+@-])/;
 const PLAIN_NUMBER = /^-?[\d,]+(?:\.\d+)?$/;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -13,7 +13,7 @@ function csvField(value) {
 
 /** A money cell's text as a plain number without thousands separators, or "" for a dash. */
 export function plainAmount(text) {
-  const value = String(text ?? "").replace(/₹/g, "").replace(/\s+/g, " ").trim();
+  const value = String(text ?? "").replace(/₹/g, "").replace(/\u2212/g, "-").replace(/\s+/g, " ").trim();
   if (!value || /^[—–-]$/.test(value)) return "";
   if (PLAIN_NUMBER.test(value)) return value.replace(/,/g, "");
   return value;
@@ -47,13 +47,14 @@ export function toCsv(model) {
     plan.push({ index, label, figure, dc });
   }
   const lines = [];
-  lines.push(plan.flatMap(column => column.dc ? [column.label, column.label ? `${column.label} Dr/Cr` : "Dr/Cr"] : [column.label]));
+  lines.push(plan.flatMap(column => column.dc ? [safeText(column.label), safeText(column.label ? `${column.label} Dr/Cr` : "Dr/Cr")] : [safeText(column.label)]));
   for (const row of rows) {
     lines.push(plan.flatMap(column => {
       const cell = row[column.index] || { text: "" };
       if (!column.figure) return [safeText(cell.text)];
-      const amount = plainAmount(cell.text);
-      return column.dc ? [amount, cell.dc || ""] : [amount];
+      const rawAmount = plainAmount(cell.text);
+      const amount = PLAIN_NUMBER.test(rawAmount) ? rawAmount : safeText(rawAmount);
+      return column.dc ? [amount, safeText(cell.dc || "")] : [amount];
     }));
   }
   return "\uFEFF" + lines.map(line => line.map(csvField).join(",")).join("\r\n") + "\r\n";

@@ -38,6 +38,9 @@ html[data-role="viewer"] [data-new-party],
 html[data-role="viewer"] [data-tally-gst-activate],
 html[data-role="viewer"] [data-activate-tally-bills],
 html[data-role="viewer"] [data-activate-tally-stock],
+html[data-role="viewer"] [data-edit-bill],
+html[data-role="viewer"] [data-open-voucher],
+html[data-role="viewer"] [data-suggest-row],
 html[data-role="viewer"] #book-import,
 html[data-role="accountant"] #book-import { display: none !important; }
 

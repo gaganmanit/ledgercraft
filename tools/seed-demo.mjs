@@ -184,7 +184,7 @@ async function seed(api, { name, force, log }) {
       itemId: items[itemKey].id, quantity, unitPricePaise: rupees(price), ...(godown ? { godownId: godowns[godown] } : {}),
     }));
     const party = parties[input.party];
-    const body = { pricing: "exclusive", placeOfSupply: party.stateCode, ...input, party: undefined, items: lines, registrationId: registration.id, partyId: party.id, requestId: requestId("gst") };
+    const body = { pricing: "exclusive", placeOfSupply: input.type === "Purchase" ? registration.stateCode : party.stateCode, ...input, party: undefined, items: lines, registrationId: registration.id, partyId: party.id, requestId: requestId("gst") };
     delete body.party;
     const saved = await api("POST", at("/gst/invoices"), body);
     invoices[key] = saved.voucher;

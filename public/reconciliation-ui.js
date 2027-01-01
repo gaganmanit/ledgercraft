@@ -763,7 +763,7 @@ async function billWorkspace(ctx) {
     referenceForm.elements.amount.value = rupees(source.remainingPaise);
   });
   root.querySelector("[data-clear-reference]").addEventListener("click", () => {
-    referenceForm.reset(); resetSources(); referenceForm.elements.sourceKey.disabled = false; referenceForm.elements.amount.readOnly = false;
+    referenceForm.reset(); referenceForm.elements.billId.value = ""; resetSources(); referenceForm.elements.sourceKey.disabled = false; referenceForm.elements.amount.readOnly = false;
     root.querySelector("[data-reference-summary]").textContent = "Create bill reference";
     delete referenceForm.dataset.requestId;
   });

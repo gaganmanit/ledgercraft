@@ -727,3 +727,27 @@ tr.party-period-total th, tr.party-period-total td { border-top: 1px solid var(-
   .party-summary, .party-open-items { display: none !important; }
   .party-letterhead p { margin: 0 0 2pt; }
 }
+
+/* Voucher print document (moved from inline style for CSP style-src 'self'). */
+.voucher-doc > header { display: grid; gap: 4px; padding-bottom: 14px; }
+.voucher-doc .voucher-letterhead { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.voucher-doc .voucher-letterhead-detail { margin: 0; font-size: 13px; color: var(--ink-2); white-space: pre-line; }
+.voucher-doc > header h2 { margin: 6px 0 0; font-size: 18px; }
+.voucher-doc .voucher-narration { margin: 20px 0 0; }
+.voucher-doc .voucher-narration h3 { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.voucher-doc .voucher-narration p { margin: 4px 0 0; white-space: pre-wrap; }
+.voucher-print-tools { margin-bottom: 16px; }
+.voucher-lines { width: 100%; }
+@media print {
+  .sheet:has(.voucher-doc) > .sheet-head,
+  .sheet:has(.voucher-doc) > .print-company,
+  .sheet:has(.voucher-doc) > .alert,
+  .sheet:has(.voucher-doc) > .status,
+  .voucher-print-tools { display: none !important; }
+  .voucher-doc { margin-top: 0; break-inside: avoid; }
+  .voucher-doc .voucher-letterhead { font-size: 16pt; }
+  .voucher-doc > header h2 { font-size: 13pt; }
+  .voucher-doc .voucher-letterhead-detail { color: #333; font-size: 9.5pt; }
+  .voucher-doc .voucher-narration, .voucher-doc .voucher-signatures { break-inside: avoid; }
+  .voucher-doc .voucher-signatures { break-before: avoid; margin-top: 56pt; }
+}

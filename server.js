@@ -79,7 +79,7 @@ function fail(req, res, error) {
       ? `The reference file ${file} is not installed. Run "npm run setup" in the Ledgercraft folder, then reload. (${id})`
       : `A file Ledgercraft needs is missing: ${file || "unknown"}. (${id})`, requestId: id });
   }
-  const internal = error instanceof TypeError || error instanceof RangeError || error instanceof ReferenceError || (error instanceof SyntaxError && !/JSON/i.test(message));
+  const internal = error instanceof TypeError || error instanceof RangeError || error instanceof ReferenceError || (error instanceof SyntaxError && !/JSON/i.test(message)) || (typeof error?.code === "string" && /^E[A-Z0-9_]+$/.test(error.code));
   if (internal) {
     console.error(`[${id}] ${req.method} ${req.url} internal error:`, error?.stack || error);
     return send(res, 500, { error: `Ledgercraft hit an internal error and did not save anything. Reference ${id}.`, requestId: id });
@@ -144,7 +144,9 @@ function cookieValue(req, name) {
   if (!header) return null;
   for (const part of header.split(";")) {
     const [key, ...rest] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(rest.join("="));
+    if (key === name) {
+      try { return decodeURIComponent(rest.join("=")); } catch { return null; }
+    }
   }
   return null;
 }
@@ -259,7 +261,7 @@ export async function start({ port = 0, dataDir, home, seedFolder, fallbackPorts
       const port = req.socket.localPort;
       const allowedHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
       const origin = req.headers.origin;
-      const navigation = req.method === "GET" && req.headers["sec-fetch-mode"] === "navigate";
+      const navigation = req.method === "GET" && req.headers["sec-fetch-mode"] === "navigate" && !req.url.startsWith("/api/");
       if (!allowedHosts.includes(req.headers.host) || (origin && origin !== "http://" + req.headers.host) ||
           (["cross-site", "same-site"].includes(req.headers["sec-fetch-site"]) && !navigation)) {
         send(res, 403, { error: "Open Ledgercraft on this Mac" });

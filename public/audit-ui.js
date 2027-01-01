@@ -116,6 +116,7 @@ export async function viewAudit(route, token, ui) {
       <td class="date-cell">${esc(whenLabel(entry.at))}</td>
       <td><span class="pill${tone ? " " + tone : ""}">${esc(label)}</span></td>
       <td>${esc(ENTITY_LABEL[entry.entity] || entry.entity || "")}${referenceHtml ? `<div>${referenceHtml}</div>` : ""}</td>
+      <td>${esc(entry.user?.name || "Workstation")}</td>
       <td>${esc(entry.summary || "")}${extra}</td>
       <td>${esc(entry.reason || "")}</td></tr>`;
   };
@@ -146,7 +147,7 @@ export async function viewAudit(route, token, ui) {
       more.hidden = true;
       return;
     }
-    bodyBox.innerHTML = `<div class="table-scroll"><table class="audit-table"><thead><tr><th>When</th><th>Action</th><th>Record</th><th>Summary</th><th>Reason</th></tr></thead><tbody>${entries.map(rowHtml).join("")}</tbody></table></div>`;
+    bodyBox.innerHTML = `<div class="table-scroll"><table class="audit-table"><thead><tr><th>When</th><th>Action</th><th>Record</th><th>By</th><th>Summary</th><th>Reason</th></tr></thead><tbody>${entries.map(rowHtml).join("")}</tbody></table></div>`;
     more.hidden = entries.length >= total;
     countLine.textContent = `Showing ${count(entries.length)} of ${count(total)} entries`;
   };

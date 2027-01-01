@@ -99,7 +99,7 @@ test("section 34(2): notes saved before the cutoff check still replay, back up a
 // 2. Supplier invoice date -----------------------------------------------------
 test("section 16(4) deadline, ITC evidence and 2B matching use the supplier invoice date", async () => {
   await book(async ({ store, company, input }) => {
-    const purchase = { ...input, type: "Purchase", date: "2025-04-05", supplierInvoiceNumber: "SUP/77", supplierInvoiceDate: "2025-03-28", itcEligibility: "eligible" };
+    const purchase = { ...input, type: "Purchase", date: "2025-04-05", placeOfSupply: "23", supplierInvoiceNumber: "SUP/77", supplierInvoiceDate: "2025-03-28", itcEligibility: "eligible" };
     await assert.rejects(store.passGstInvoice(company.id, { ...purchase, supplierInvoiceDate: "2025-04-06" }), /supplier invoice date/i);
     await assert.rejects(store.passGstInvoice(company.id, { ...purchase, supplierInvoiceDate: "28-03-2025" }), /supplier invoice date/i);
     await assert.rejects(store.passGstInvoice(company.id, { ...input, supplierInvoiceDate: "2024-05-01" }), /purchase/i);
@@ -341,7 +341,7 @@ test("clearing a party identifier or an item rate override removes the stored fl
 
 test("the same supplier document booked on both sides of 1 April is a duplicate", async () => {
   await book(async ({ store, company, input }) => {
-    const purchase = { ...input, type: "Purchase", supplierInvoiceNumber: "SUP/9", itcEligibility: "eligible" };
+    const purchase = { ...input, type: "Purchase", placeOfSupply: "23", supplierInvoiceNumber: "SUP/9", itcEligibility: "eligible" };
     await store.passGstInvoice(company.id, { ...purchase, date: "2025-03-29" });
     await assert.rejects(store.passGstInvoice(company.id, { ...purchase, date: "2025-04-03", supplierInvoiceDate: "2025-03-29" }), /already recorded/);
     // A new supplier year with the same number is a different document.
@@ -403,7 +403,7 @@ test("the HTTP invoice route accepts the supplier invoice date and round-off and
 
 test("section 16(4): a claim after 30 November following the supplier invoice FY cannot enter 4A(5)", async () => {
   await book(async ({ store, company, input, registration }) => {
-    const { invoice } = await store.passGstInvoice(company.id, { ...input, type: "Purchase", date: "2025-04-05", supplierInvoiceNumber: "SUP/31", supplierInvoiceDate: "2025-03-28", itcEligibility: "eligible" });
+    const { invoice } = await store.passGstInvoice(company.id, { ...input, type: "Purchase", date: "2025-04-05", placeOfSupply: "23", supplierInvoiceNumber: "SUP/31", supplierInvoiceDate: "2025-03-28", itcEligibility: "eligible" });
     const evidence = { basis: "Synthetic section 16 and 17 review", documentReference: "PUBLIC-DOC-1", invoiceHeld: true, received: true, businessUse: true, notBlocked: true, supplierReported: true, supplierTaxPaid: true, returnFurnished: true, paymentReview: true, noTaxDepreciation: true, annualReturnStatus: "not-filed" };
     const claim = (date, requestId) => store.gstItcAction(company.id, "claim", { invoiceId: invoice.id, date, reference: "PUBLIC-REVIEW", requestId, evidence });
     // Before the fix the book date gave a 30-11-2026 limit and this claim reached 4A(5).
@@ -413,7 +413,7 @@ test("section 16(4): a claim after 30 November following the supplier invoice FY
     const onTime = await claim("2025-11-30", "audit-itc-claim-ok-00001");
     assert.deepEqual(onTime.record.returnRows.map(row => row.table), ["4A(5)"]);
     // A prior claim between the supplier date and the book date is accepted as following the supplier document.
-    const prior = await store.passGstInvoice(company.id, { ...input, type: "Purchase", date: "2025-04-05", supplierInvoiceNumber: "SUP/32", supplierInvoiceDate: "2025-03-28", itcEligibility: "eligible" });
+    const prior = await store.passGstInvoice(company.id, { ...input, type: "Purchase", date: "2025-04-05", placeOfSupply: "23", supplierInvoiceNumber: "SUP/32", supplierInvoiceDate: "2025-03-28", itcEligibility: "eligible" });
     const priorEvidence = { ...evidence, priorClaimDate: "2025-04-01", priorReturnReference: "GSTR-3B 03-2025", priorClaimVerified: true };
     const result = await store.gstItcAction(company.id, "prior-claim", { invoiceId: prior.invoice.id, date: "2025-05-01", reference: "PUBLIC-PRIOR", requestId: "audit-itc-prior-claim-01", evidence: priorEvidence });
     assert.equal(result.record.action, "prior-claim");

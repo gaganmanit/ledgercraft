@@ -294,9 +294,9 @@ export async function viewGst(route, token, ui) {
       form.scrollIntoView({ block: "center" });
     });
     root.querySelector("[data-new-item]").addEventListener("click", () => {
-      const form = root.querySelector("#gst-item"); form.reset(); form.elements.openingQuantity.disabled = false; itemSummary.textContent = "Add a product or service"; form.elements.name.focus();
+      const form = root.querySelector("#gst-item"); form.reset(); form.elements.id.value = ""; form.elements.openingQuantity.disabled = false; itemSummary.textContent = "Add a product or service"; form.elements.name.focus();
     });
-    root.querySelector("[data-new-party]").addEventListener("click", () => { const form = root.querySelector("#gst-party"); form.reset(); setCompositionDealer(form, null); partySummary.textContent = "Add a customer or supplier"; form.elements.name.focus(); });
+    root.querySelector("[data-new-party]").addEventListener("click", () => { const form = root.querySelector("#gst-party"); form.reset(); form.elements.id.value = ""; setCompositionDealer(form, null); partySummary.textContent = "Add a customer or supplier"; form.elements.name.focus(); });
     root.querySelector('#gst-item [name="kind"]').addEventListener("change", event => {
       const opening = root.querySelector('#gst-item [name="openingQuantity"]');
       opening.disabled = event.target.value === "service";
@@ -566,7 +566,7 @@ async function composeInvoice(context) {
     form.elements.supplierInvoiceDate.max = form.elements.date.value;
     form.elements.number.maxLength = purchase && !reverseCharge ? 24 : 16;
     if (purchase && !reverseCharge) form.elements.number.removeAttribute("pattern");
-    else form.elements.number.pattern = "[A-Za-z0-9/\\-]+";
+    else form.elements.number.pattern = INVOICE_NUMBER_PATTERN;
     const selfInvoice = reverseCharge && purchase && !party?.gstin && !note;
     form.querySelector("[data-rcm-fields]").hidden = !reverseCharge;
     for (const element of form.querySelectorAll("[data-rcm-inward]")) element.hidden = !purchase;

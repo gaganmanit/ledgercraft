@@ -29,10 +29,11 @@ const whenLabel = iso => {
 };
 
 /* The signed-in role decides whether IMS actions and tolerance can be changed here. Viewers read only. */
-let sessionRole = null;
 function readRole() {
-  sessionRole ||= fetch("/api/session").then(response => response.ok ? response.json() : {}).then(data => data.user ? data.user.role : "owner").catch(() => "owner");
-  return sessionRole;
+  return fetch("/api/session")
+    .then(response => response.ok ? response.json() : null)
+    .then(data => data ? (data.user ? data.user.role : "owner") : "viewer")
+    .catch(() => "viewer");
 }
 
 async function request(path, options = {}) {
@@ -329,18 +330,19 @@ export function showMatches(target, result, { esc, href, formatINR }) {
   target.querySelector("[data-export]").onclick = () => {
     const header = ["Match status","Notes","GSTIN","Section","Document","Book posting date","Original number","Original date","ITC","Reason","IMS on portal","IMS action","IMS action date","IMS reason","Counts as available ITC","Candidates","Differences",
       ...Object.values(fields).flatMap(label=>[label+" (books)",label+" (2B)"]), ...DIFF_HEADS.map(([, label]) => `${label} 2B minus books`)];
-    const csvRows = rows().map(r=>[r.status,[...notesHtml(r).matchAll(/>([^<]+)</g)].map(m=>m[1]).join("; "),r.gstin,r.section,r.number,r.bookDate || (r.bookId ? r.date : ""),r.original?.number,r.original?.date,r.statementITC,r.reason,r.imsStatus,
-      r.ims?.action ? IMS_LABEL[r.ims.action] : "",r.ims?.at || "",r.ims?.reason || "",r.portalValue === undefined ? "" : r.itcAvailable ? "Yes" : "No",
+    const dmy = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso || "")) ? String(iso).slice(0, 10).split("-").reverse().join("-") : String(iso || "");
+    const csvRows = rows().map(r=>[r.status,[...notesHtml(r).matchAll(/>([^<]+)</g)].map(m=>m[1]).join("; "),r.gstin,r.section,r.number,dmy(r.bookDate || (r.bookId ? r.date : "")),r.original?.number,dmy(r.original?.date),r.statementITC,r.reason,r.imsStatus,
+      r.ims?.action ? IMS_LABEL[r.ims.action] : "",dmy(r.ims?.at || ""),r.ims?.reason || "",r.portalValue === undefined ? "" : r.itcAvailable ? "Yes" : "No",
       r.candidates?.map(c=>c.number).join(" | "),r.differences.map(f=>fields[f]).join(", "),
       ...Object.keys(fields).flatMap(f=>["book","portal"].map(side => {
         const value = r.values[f][side];
-        return value === undefined ? "" : monetary.has(f) ? formatINR(value).replaceAll(",","") : value;
+        return value === undefined ? "" : monetary.has(f) ? formatINR(value).replaceAll(",","") : f === "date" ? dmy(value) : value;
       })),
       ...DIFF_HEADS.map(([head]) => r.amountDifferences ? formatINR(r.amountDifferences[head]).replaceAll(",","") : "")]);
     for (const exception of model.exceptions || []) csvRows.push(["Separate review","","","","","","","","",exception]);
     const cell = value => {
       const raw = String(value ?? "");
-      const safe = /^[\s]*[=+@-]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw) ? "'" + raw : raw;
+      const safe = /^(?:[\t\r\n]|[\s]*[=+@-])/.test(raw) && !/^-?\d+(?:\.\d+)?$/.test(raw.trim()) ? "'" + raw : raw;
       return '"' + safe.replaceAll('"','""') + '"';
     };
     const data = [header,...csvRows].map(r=>r.map(cell).join(",")).join("\r\n")+"\r\n";

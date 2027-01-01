@@ -4,28 +4,6 @@ function dateLabel(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value.split("-").reverse().join("-") : value || "";
 }
 
-/* The printed voucher is the document itself: in print the sheet heading and any
-   page message give way to the letterhead below. The rule lives with the view so it
-   disappears as soon as another page renders. */
-const VOUCHER_PRINT_STYLE = `<style>
-.voucher-doc > header { display: grid; gap: 4px; padding-bottom: 14px; }
-.voucher-doc .voucher-letterhead { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
-.voucher-doc .voucher-letterhead-detail { margin: 0; font-size: 13px; color: var(--ink-2); white-space: pre-line; }
-.voucher-doc > header h2 { margin: 6px 0 0; font-size: 18px; }
-.voucher-doc .voucher-narration { margin: 20px 0 0; }
-.voucher-doc .voucher-narration h3 { font-size: 13px; font-weight: 500; color: var(--ink-2); }
-.voucher-doc .voucher-narration p { margin: 4px 0 0; white-space: pre-wrap; }
-@media print {
-  .sheet > .sheet-head, .sheet > .print-company, .sheet > .alert, .sheet > .status, .voucher-print-tools { display: none !important; }
-  .voucher-doc { margin-top: 0; break-inside: avoid; }
-  .voucher-doc .voucher-letterhead { font-size: 16pt; }
-  .voucher-doc > header h2 { font-size: 13pt; }
-  .voucher-doc .voucher-letterhead-detail { color: #333; font-size: 9.5pt; }
-  .voucher-doc .voucher-narration, .voucher-doc .voucher-signatures { break-inside: avoid; }
-  .voucher-doc .voucher-signatures { break-before: avoid; margin-top: 56pt; }
-}
-</style>`;
-
 export async function viewBookTool(route, token, ui) {
   if (!TOOL_NAMES.has(route.name)) return false;
   const { root, api, still, page, esc, readPeriod, periodBar, bindPeriod, formatINR } = ui;
@@ -107,7 +85,7 @@ export async function viewBookTool(route, token, ui) {
       ? `${seller.address ? `<p class="voucher-letterhead-detail">${esc([seller.address, seller.pincode].filter(Boolean).join(" "))}</p>` : ""}<p class="voucher-letterhead-detail">GSTIN <span class="code">${esc(seller.gstin)}</span></p>`
       : "";
     const title = `${voucher.type} voucher`;
-    render(`${title} ${voucher.number}`, `${VOUCHER_PRINT_STYLE}<div class="actions voucher-print-tools"><button type="button" data-print>Print voucher</button><a href="#/c/${esc(id)}/v/${encodeURIComponent(voucher.type)}/${encodeURIComponent(voucher.id)}">Back to voucher</a></div>
+    render(`${title} ${voucher.number}`, `<div class="actions voucher-print-tools"><button type="button" data-print>Print voucher</button><a href="#/c/${esc(id)}/v/${encodeURIComponent(voucher.type)}/${encodeURIComponent(voucher.id)}">Back to voucher</a></div>
       <article class="doc voucher-doc" aria-label="${esc(title)} ${esc(voucher.number)}">
         <header><p class="voucher-letterhead">${esc(company.name)}</p>${letterhead}<h2>${esc(title)}</h2></header>
         <div class="doc-head"><div><span>Voucher number</span><strong class="code">${esc(voucher.number)}</strong></div><div><span>Date</span><strong>${esc(dateLabel(voucher.date))}</strong></div></div>

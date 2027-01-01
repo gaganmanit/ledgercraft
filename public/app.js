@@ -1000,7 +1000,7 @@ async function viewVoucher(token, id, type, voucherId) {
       <div class="actions add-line"><button type="button" class="ghost" id="line-action"><span>Add line</span> <kbd aria-hidden="true">⌥↩</kbd></button></div>
       <label class="narration">Narration <textarea name="narration" maxlength="280">${esc(source?.narration || "")}</textarea></label>
       <p class="difference" aria-live="polite"></p><div class="actions"><button type="submit" data-pass>${existing ? "Save the voucher" : "Pass voucher"}</button>
-      ${existing ? `<button type="button" class="ghost" id="duplicate">Duplicate as new</button><button type="button" class="danger" id="remove">Remove voucher</button>` : ""}</div>
+      ${existing ? `<button type="button" class="ghost" id="duplicate">Duplicate as new</button><button type="button" class="danger" id="remove">Remove voucher</button>` : ""}
       ${draft ? `<button type="button" class="ghost" id="discard-draft">Discard draft</button>` : ""}</div>
       <p class="quiet">Type a ledger name and press Return to choose it. Return moves to the next field. ⌘ Return passes the voucher. Press ? for every shortcut.</p></form>` });
   const form = document.querySelector("#voucher");
@@ -1289,7 +1289,7 @@ async function viewTrial(token, id) {
   const difference =
     report.difference === 0 || report.difference === null
       ? ""
-      : `<tr><th colspan="4">Difference in books</th><td class="figure">${esc(formatINR(Math.abs(report.difference)))}<span class="dc">${report.difference > 0 ? "Dr" : "Cr"}</span></td></tr>`;
+      : `<tr><th colspan="4">Difference in opening balances</th><td class="figure">${esc(formatINR(Math.abs(report.difference)))}<span class="dc">${report.difference > 0 ? "Cr" : "Dr"}</span></td></tr>`;
   root.innerHTML = page({
     company: bundle.company,
     folio: "Tb",
@@ -1300,7 +1300,7 @@ async function viewTrial(token, id) {
       <table>
         <thead><tr><th>Ledger</th><th class="figure">Opening</th><th class="figure">Debit</th><th class="figure">Credit</th><th class="figure">Closing</th></tr></thead>
         <tbody></tbody>
-        <tfoot><tr class="total"><th colspan="2">Totals</th><td class="figure">${esc(formatINR(periodDebit))}</td><td class="figure">${esc(formatINR(periodCredit))}</td><td class="figure">${esc(formatINR(report.debit))}<span class="dc">Dr</span> = ${esc(formatINR(report.credit))}<span class="dc">Cr</span></td></tr></tfoot>
+        <tfoot><tr class="total"><th colspan="2">Totals</th><td class="figure">${esc(formatINR(periodDebit))}</td><td class="figure">${esc(formatINR(periodCredit))}</td><td class="figure">${esc(formatINR(report.debit))}<span class="dc">Dr</span> ${report.debit === report.credit ? "=" : "\u2260"} ${esc(formatINR(report.credit))}<span class="dc">Cr</span></td></tr></tfoot>
       </table>${moreRows()}`,
   });
   bindPeriod(bundle.company);
@@ -1390,17 +1390,20 @@ async function viewBalance(token, id) {
   if (!still(token)) return;
   document.title = `Balance sheet · ${bundle.company.name}`;
   const profit =
-    report.profit === 0 || report.profit === null
+    !(report.profit > 0)
       ? ""
-      : `<div class="stmt-line"><span>${report.profit > 0 ? "Profit & loss A/c" : ""}</span><span class="figure">${report.profit > 0 ? esc(formatINR(report.profit)) : ""}</span></div>`;
+      : `<div class="stmt-line"><span>Profit & loss A/c</span><span class="figure">${esc(formatINR(report.profit))}</span></div>`;
   const loss =
     report.profit < 0
       ? `<div class="stmt-line"><span>Profit & loss A/c</span><span class="figure">${esc(formatINR(-report.profit))}</span></div>`
       : "";
+  const negCash = (report.negativeCashLedgers || []).length
+    ? `<p class="alert" role="alert">Negative cash balance in ${esc(report.negativeCashLedgers.map(item => `${item.name} (${formatINR(item.paise)} Cr)`).join(", "))}. Cash-in-Hand cannot be below zero; check entry dates and receipts.</p>`
+    : "";
   const gap =
-    report.difference === 0 || report.difference === null
+    (report.difference === 0 || report.difference === null
       ? ""
-      : `<p class="alert" role="alert">The two sides differ by ${esc(formatINR(Math.abs(report.difference)))}. Check opening balances.</p>`;
+      : `<p class="alert" role="alert">The two sides differ by ${esc(formatINR(Math.abs(report.difference)))}. Check opening balances.</p>`) + negCash;
   root.innerHTML = page({
     company: bundle.company,
     folio: "Bs",
