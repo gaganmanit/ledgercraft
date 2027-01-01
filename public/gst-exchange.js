@@ -21,7 +21,7 @@ export async function viewGstExchange(route, token, ui) {
   try {
     const saved = JSON.parse(localStorage.getItem(draftKey) || "null");
     if (saved) { preparation = saved; dirty = true; }
-  } catch { localStorage.removeItem(draftKey); }
+  } catch { try { localStorage.removeItem(draftKey); } catch { /* ignore unavailable storage */ } }
   const stateName = code => {
     const found = state.states.find(value => value.code === code);
     return found ? `${found.name} (${found.code})` : code || "Not recorded";
@@ -139,7 +139,7 @@ export async function viewGstExchange(route, token, ui) {
   updateAddresses();
   const remember = () => {
     dirty = true;
-    localStorage.setItem(draftKey, JSON.stringify(readForm()));
+    try { localStorage.setItem(draftKey, JSON.stringify(readForm())); } catch { /* ignore quota or private mode */ }
     updateAddresses();
   };
   form.addEventListener("input", remember);
@@ -158,7 +158,7 @@ export async function viewGstExchange(route, token, ui) {
     const message = root.querySelector("[data-preparation-message]");
     try {
       await api(base, { method: "PUT", body: fields });
-      localStorage.removeItem(draftKey);
+      try { localStorage.removeItem(draftKey); } catch { /* ignore unavailable storage */ }
       if (still(token)) await viewGstExchange(route, token, ui);
     } catch (error) {
       for (const control of controls) control.disabled = false;

@@ -189,8 +189,8 @@ async function bankWorkspace(ctx) {
   const selectedBank = report.banks.some(bank => bank.id === preferredBank) ? preferredBank : report.banks[0].id;
   const statements = report.statements.filter(row => row.ledgerId === selectedBank);
   const rulesOpen = Boolean(readJson(`financer-bank-rules-open:${route.id}`));
-  render(report.company, "Bank reconciliation", `<div class="toolbar reconciliation-controls"><label>Bank ledger<select data-bank-ledger>${report.banks.map(bank => `<option value="${esc(bank.id)}"${bank.id === selectedBank ? " selected" : ""}>${esc(bank.name)}</option>`).join("")}</select></label>${statements.length ? `<label class="grow">Statement<select data-bank-statement><option value="">Choose an imported statement</option>${statements.map(statement => `<option value="${esc(statement.id)}"${statement.id === report.statement?.id ? " selected" : ""}>${esc(statement.name)}, ${dateLabel(statement.from)} to ${dateLabel(statement.to)}, ${plural(statement.rowCount, "row")}</option>`).join("")}</select></label>` : ""}${report.statement ? '<button type="button" class="ghost" data-reconciliation-print>Print reconciliation</button>' : ""}${statements.length ? "" : '<p class="quiet">No statement is imported for this bank yet. Import its CSV or XLSX file below to start reconciling.</p>'}</div>
-    <div class="details-list"><details class="reconciliation-import"${statements.length ? "" : " open"}><summary>Import bank statement <small>CSV or XLSX</small></summary><form id="bank-statement-import" class="form-grid">
+  render(report.company, "Bank reconciliation", `<div class="toolbar"><label>Bank ledger<select data-bank-ledger>${report.banks.map(bank => `<option value="${esc(bank.id)}"${bank.id === selectedBank ? " selected" : ""}>${esc(bank.name)}</option>`).join("")}</select></label>${statements.length ? `<label class="grow">Statement<select data-bank-statement><option value="">Choose an imported statement</option>${statements.map(statement => `<option value="${esc(statement.id)}"${statement.id === report.statement?.id ? " selected" : ""}>${esc(statement.name)}, ${dateLabel(statement.from)} to ${dateLabel(statement.to)}, ${plural(statement.rowCount, "row")}</option>`).join("")}</select></label>` : ""}${report.statement ? '<button type="button" class="ghost" data-reconciliation-print>Print reconciliation</button>' : ""}${statements.length ? "" : '<p class="quiet">No statement is imported for this bank yet. Import its CSV or XLSX file below to start reconciling.</p>'}</div>
+    <div class="details-list"><details${statements.length ? "" : " open"}><summary>Import bank statement <small>CSV or XLSX</small></summary><form id="bank-statement-import" class="form-grid">
       <label class="wide">Statement file<input type="file" name="file" accept=".csv,.xlsx,text/csv,${XLSX_TYPE}" aria-describedby="bank-file-note" required></label>
       <p class="form-note wide" id="bank-file-note">Choose a CSV file up to 2 MB or an Excel workbook (.xlsx) up to 5 MB. Ledgercraft reads the first worksheet of a workbook.</p>
       <label>Statement name<input name="name" maxlength="100" required></label>
@@ -279,7 +279,7 @@ function bindStatementImport(ctx, report, ledgerId) {
       const first = sample?.find(row => row[dateColumn])?.[dateColumn] || "";
       if (/^\d{4}-/.test(first)) form.elements.dateFormat.value = "yyyy-mm-dd";
       form.querySelector('button[type="submit"]').disabled = false;
-    } catch (failure) { errorAt(error, failure); }
+    } catch (failure) { if (still(token) && current === importSequence && !failure.signIn) errorAt(error, failure); }
   });
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -308,11 +308,11 @@ function bindStatementImport(ctx, report, ledgerId) {
         if (!reviewed) return;
         try {
           const saved = await save("import-statement", reviewed, form, "Statement imported for reconciliation.", report.revision);
-          if (saved) location.hash = `${book}/bank-reconciliation/${encodeURIComponent(saved.result.id)}`;
-        } catch (failure) { errorAt(error, failure); }
+          if (still(token) && saved) location.hash = `${book}/bank-reconciliation/${encodeURIComponent(saved.result.id)}`;
+        } catch (failure) { if (still(token) && !failure.signIn) errorAt(error, failure); }
       });
-    } catch (failure) { errorAt(error, failure); }
-    finally { button.disabled = !source || !form.querySelector('[name="amountMode"]'); }
+    } catch (failure) { if (still(token) && current === importSequence && !failure.signIn) errorAt(error, failure); }
+    finally { if (still(token)) button.disabled = !source || !form.querySelector('[name="amountMode"]'); }
   });
 }
 
@@ -417,11 +417,14 @@ function bindBankRules(ctx, ledgers) {
         sessionStorage.setItem(flashKey, saved.rules.length ? `Bank rules saved. ${plural(saved.rules.length, "rule")}, checked in the order shown.` : "Bank rules saved. No rules remain.");
         await refresh();
       } catch (failure) {
+        if (!still(token) || failure.signIn) return;
         showAlert(failure.message, form);
       } finally {
         form.dataset.busy = "false";
-        for (const button of buttons) if (button.isConnected) button.disabled = false;
-        for (const button of form.querySelectorAll("[data-rule-move]")) { const index = Number(button.closest("[data-rule-index]").dataset.ruleIndex); button.disabled = index + Number(button.dataset.ruleMove) < 0 || index + Number(button.dataset.ruleMove) >= rules.length; }
+        if (still(token)) {
+          for (const button of buttons) if (button.isConnected) button.disabled = false;
+          for (const button of form.querySelectorAll("[data-rule-move]")) { const index = Number(button.closest("[data-rule-index]").dataset.ruleIndex); button.disabled = index + Number(button.dataset.ruleMove) < 0 || index + Number(button.dataset.ruleMove) >= rules.length; }
+        }
       }
     });
     if (focus) form.querySelector(focus)?.focus();
@@ -440,7 +443,7 @@ function bindBankRules(ctx, ledgers) {
       describeCount();
       paint();
     } catch (failure) {
-      if (!still(token)) return;
+      if (!still(token) || failure.signIn) return;
       body.innerHTML = `<p class="form-message alert" role="alert">${esc(failure.message)}</p>`;
     }
   })();
@@ -473,7 +476,7 @@ function bindBankReport(ctx, report, ledgers) {
     <div class="summary-strip"><div><span>Confirmed matches</span><strong>${report.matches.length}</strong></div><div><span>Statement rows open</span><strong>${openRows}</strong></div><div><span>Book transactions uncleared</span><strong>${openBooks}</strong></div><div><span>Unexplained difference</span><strong>₹ ${money(totals.differencePaise)}</strong><small>${totals.differencePaise === 0 ? '<span class="pill ok">Reconciled</span>' : '<span class="pill warn">Not reconciled</span> Review the open items below.'}</small></div></div>
     <div class="two reconciliation-balance-grid"><section><h3>Opening comparison</h3><table><tbody><tr><th scope="row">Book opening ₹</th><td class="figure">${money(totals.openingBookPaise)}</td></tr><tr><th scope="row">Expected bank opening after pending items ₹</th><td class="figure">${money(totals.expectedOpeningBankPaise)}</td></tr><tr><th scope="row">Statement opening ₹</th><td class="figure">${money(totals.statementOpeningPaise)}</td></tr><tr class="total"><th scope="row">Opening difference ₹</th><td class="figure">${money(totals.openingDifferencePaise)}</td></tr></tbody></table></section>
     <section><h3>Closing comparison</h3><table><tbody><tr><th scope="row">Book closing ₹</th><td class="figure">${money(totals.closingBookPaise)}</td></tr><tr><th scope="row">Less uncleared book movements ₹</th><td class="figure">${money(totals.unmatchedBookPaise)}</td></tr><tr><th scope="row">Add bank movements awaiting books ₹</th><td class="figure">${money(totals.unmatchedStatementPaise)}</td></tr><tr><th scope="row">Expected bank closing ₹</th><td class="figure">${money(totals.expectedBankPaise)}</td></tr><tr><th scope="row">Statement closing ₹</th><td class="figure">${money(totals.statementClosingPaise)}</td></tr><tr class="total"><th scope="row">Unexplained difference ₹</th><td class="figure">${money(totals.differencePaise)}</td></tr><tr><th scope="row">Statement arithmetic difference ₹</th><td class="figure">${money(totals.statementArithmeticDifferencePaise)}</td></tr></tbody></table></section></div>
-    <div class="details-list"><details class="reconciliation-opening"><summary>Transactions pending at the beginning of this statement</summary><form id="bank-opening-pending"><p class="form-note">Tick the older book postings that had not reached the bank by the statement’s opening date.</p><div class="check-group" data-opening-choices></div><div class="actions"><button type="submit">Save opening pending items</button></div><p data-opening-error class="form-message" role="alert"></p></form></details></div>
+    <div class="details-list"><details><summary>Transactions pending at the beginning of this statement</summary><form id="bank-opening-pending"><p class="form-note">Tick the older book postings that had not reached the bank by the statement’s opening date.</p><div class="check-group" data-opening-choices></div><div class="actions"><button type="submit">Save opening pending items</button></div><p data-opening-error class="form-message" role="alert"></p></form></details></div>
     <div class="toolbar reconciliation-find"><label class="grow">Find a date, reference or description<input type="search" data-bank-search placeholder="Searches both sides and confirmed matches"></label></div>
     <div class="reconciliation-match-bar"><div class="reconciliation-selected" data-selected-totals aria-live="polite"></div><div class="recon-match-actions"><button type="button" class="ghost" data-clear-selection hidden>Clear selection</button><button type="button" data-confirm-bank-match disabled>Confirm selected match</button></div></div><p data-match-error class="form-message" role="alert"></p>
     <div class="two reconciliation-match-grid"><section><h3>Statement rows awaiting match</h3><div data-statement-rows></div></section><section><h3>Book transactions awaiting clearance</h3><div data-book-rows></div></section></div>
@@ -714,14 +717,14 @@ async function billWorkspace(ctx) {
   const partyLabel = id => report.parties.find(party => party.id === id)?.name || "";
   const sideLabel = side => side === "receivable" ? "Receivable" : "Payable";
   const buckets = [["current", "Current"], ["1–30", "1–30 days"], ["31–60", "31–60 days"], ["61–90", "61–90 days"], ["90+", "Over 90 days"]];
-  render(report.company, "Bill-wise outstanding", `<form id="bill-report-filter" class="toolbar reconciliation-controls"><label>As on<input type="date" name="asOf" value="${esc(report.asOf)}" min="${esc(report.company.booksFrom)}" required></label><label class="grow">Party ledger<select name="ledgerId"><option value="">All debtors and creditors</option>${report.parties.map(party => `<option value="${esc(party.id)}"${party.id === ledgerId ? " selected" : ""}>${esc(party.name)} (${sideLabel(party.side).toLowerCase()})</option>`).join("")}</select></label><button type="submit">Show outstanding</button><button type="button" class="ghost" data-reconciliation-print>Print outstanding</button></form>
+  render(report.company, "Bill-wise outstanding", `<form id="bill-report-filter" class="toolbar"><label>As on<input type="date" name="asOf" value="${esc(report.asOf)}" min="${esc(report.company.booksFrom)}" required></label><label class="grow">Party ledger<select name="ledgerId"><option value="">All debtors and creditors</option>${report.parties.map(party => `<option value="${esc(party.id)}"${party.id === ledgerId ? " selected" : ""}>${esc(party.name)} (${sideLabel(party.side).toLowerCase()})</option>`).join("")}</select></label><button type="submit">Show outstanding</button><button type="button" class="ghost" data-reconciliation-print>Print outstanding</button></form>
     <p class="only-print">As on ${dateLabel(report.asOf)}. ${esc(ledgerId ? partyLabel(ledgerId) : "All debtors and creditors")}.</p>
-    <div class="table-scroll"><table class="reconciliation-ageing"><thead><tr><th>Ageing by due date</th>${buckets.map(([, label]) => `<th class="figure">${label}</th>`).join("")}</tr></thead><tbody>${report.ageing.map(row => `<tr><th scope="row">${sideLabel(row.side)}</th>${buckets.map(([bucket]) => `<td class="figure">${money(row.buckets[bucket])}</td>`).join("")}</tr>`).join("") || '<tr><td colspan="6" class="quiet">No open bills to age on this date.</td></tr>'}</tbody></table></div>
-    <div class="toolbar reconciliation-find"><label class="grow">Find party, bill or voucher<input type="search" data-bill-search></label><label class="check reconciliation-show-settled"><input type="checkbox" data-show-settled><span>Include settled bills</span></label></div>
+    <div class="table-scroll"><table><thead><tr><th>Ageing by due date</th>${buckets.map(([, label]) => `<th class="figure">${label}</th>`).join("")}</tr></thead><tbody>${report.ageing.map(row => `<tr><th scope="row">${sideLabel(row.side)}</th>${buckets.map(([bucket]) => `<td class="figure">${money(row.buckets[bucket])}</td>`).join("")}</tr>`).join("") || '<tr><td colspan="6" class="quiet">No open bills to age on this date.</td></tr>'}</tbody></table></div>
+    <div class="toolbar reconciliation-find"><label class="grow">Find party, bill or voucher<input type="search" data-bill-search></label><label class="check"><input type="checkbox" data-show-settled><span>Include settled bills</span></label></div>
     <section class="subsection"><h2>Bill references</h2><div data-bill-rows></div><p data-bill-action-error class="form-message" role="alert"></p></section>
     <div class="details-list"><details class="reconciliation-reference"${report.rows.length ? "" : " open"}><summary data-reference-summary>Create bill reference</summary><form id="bill-reference-form" class="form-grid"><input type="hidden" name="billId"><label class="wide">Source posting<select name="sourceKey" required><option value="">Choose an unreferenced posting</option></select></label><label>Reference<input name="reference" maxlength="80" required></label><label>Due date<input name="dueDate" type="date" required></label><label>Reference amount ₹<input name="amount" inputmode="decimal" required></label><div class="actions wide"><button type="submit">Save reference</button><button type="button" class="ghost" data-clear-reference>Start a new reference</button></div><p data-reference-error class="form-message wide" role="alert"></p></form></details></div>
     <section class="subsection"><h2>Receipts, payments and advances</h2><div data-settlement-rows></div></section>
-    <div class="details-list"><details class="reconciliation-allocation"><summary>Allocate a settlement against a bill</summary><form id="bill-allocation-form" class="form-grid"><label class="wide">Open bill<select name="billId" required><option value="">Choose a bill</option>${report.rows.filter(row => row.openPaise > 0).map(row => `<option value="${esc(row.id)}">${esc(row.partyName)}, ${esc(row.reference)}, ₹ ${money(row.openPaise)} open</option>`).join("")}</select></label><label class="wide">Receipt, payment, credit note or advance<select name="creditKey" required><option value="">Choose the bill first</option></select></label><label>Allocation date<input name="date" type="date" value="${esc(report.asOf)}" required></label><label>Amount to allocate ₹<input name="amount" inputmode="decimal" required></label><div class="actions wide"><button type="submit">Save allocation</button></div><p data-allocation-error class="form-message wide" role="alert"></p></form></details></div>
+    <div class="details-list"><details><summary>Allocate a settlement against a bill</summary><form id="bill-allocation-form" class="form-grid"><label class="wide">Open bill<select name="billId" required><option value="">Choose a bill</option>${report.rows.filter(row => row.openPaise > 0).map(row => `<option value="${esc(row.id)}">${esc(row.partyName)}, ${esc(row.reference)}, ₹ ${money(row.openPaise)} open</option>`).join("")}</select></label><label class="wide">Receipt, payment, credit note or advance<select name="creditKey" required><option value="">Choose the bill first</option></select></label><label>Allocation date<input name="date" type="date" value="${esc(report.asOf)}" required></label><label>Amount to allocate ₹<input name="amount" inputmode="decimal" required></label><div class="actions wide"><button type="submit">Save allocation</button></div><p data-allocation-error class="form-message wide" role="alert"></p></form></details></div>
     <section class="subsection"><h2>Allocation trail</h2><div data-allocation-rows></div><p data-allocation-action-error class="form-message" role="alert"></p></section>
     <section class="subsection"><h2>On-account postings awaiting a reference</h2><div data-unreferenced-rows></div></section>
     <section class="subsection"><h2>Agreement with party ledgers</h2><div data-party-totals></div></section>

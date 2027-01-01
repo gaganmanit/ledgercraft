@@ -1018,7 +1018,7 @@ test("next-pass Wave-5 returns: duplicate-number comparators in JSON & workbook,
   const book = await store.get(company.id);
   const aprWb = returnWorkbook(book.company, book.vouchers, reg.id, "2026-04");
   assert.doesNotThrow(() => gstr1Json(book.company, book.vouchers, reg.id, "2026-04"));
-  assert.doesNotThrow(() => gstrWorkbook(aprWb));
+  await assert.doesNotReject(() => gstrWorkbook(aprWb));
 
   // GSTR-3B due date rejects non-quarter-end months for quarterly frequency.
   assert.throws(() => gstr3bDueDate("2026-04", "quarterly", "23"), /last month of the quarter/);

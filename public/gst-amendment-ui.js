@@ -109,7 +109,7 @@ function comparison(book, reported, esc) {
   }).join('')}</tbody></table></div>`;
 }
 function snapshotRates(snapshot, esc) {
-  return `<div class="table-scroll"><table class="amendment-lines"><thead><tr><th class="amendment-num">GST rate (%)</th>${RATE_FIELDS.map(field => `<th class="figure">${esc(LABELS[field])} (₹)</th>`).join('')}</tr></thead><tbody>${(snapshot?.rates || []).map(row => `<tr><td class="amendment-num">${rupees(row.gstRateBps)}</td>${RATE_FIELDS.map(field => `<td class="figure">${esc(formatINR(row[field] || 0))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${RATE_FIELDS.length + 1}" class="quiet">No rate lines were recorded.</td></tr>`}</tbody></table></div>`;
+  return `<div class="table-scroll"><table><thead><tr><th class="amendment-num">GST rate (%)</th>${RATE_FIELDS.map(field => `<th class="figure">${esc(LABELS[field])} (₹)</th>`).join('')}</tr></thead><tbody>${(snapshot?.rates || []).map(row => `<tr><td class="amendment-num">${rupees(row.gstRateBps)}</td>${RATE_FIELDS.map(field => `<td class="figure">${esc(formatINR(row[field] || 0))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${RATE_FIELDS.length + 1}" class="quiet">No rate lines were recorded.</td></tr>`}</tbody></table></div>`;
 }
 function shippingComparison(reported, revised, esc) {
   if (revised?.section !== 'exp') return '';
@@ -159,7 +159,7 @@ export async function viewGstAmendments(route, token, ui) {
   const flashKey = `financer-amendment-flash:${route.id}`;
   const flash = sessionStorage.getItem(flashKey) || '';
   sessionStorage.removeItem(flashKey);
-  const period = `<form id="amendment-period" class="toolbar amendment-period"><label>Registration<select name="registration">${registrations.map(row => option(row.id, `${row.name} (${row.gstin})`, registration.id)).join('')}</select></label>${monthPicker('month', 'Correction return period', month, firstFy, esc)}<button type="submit">Show corrections</button></form>`;
+  const period = `<form id="amendment-period" class="toolbar"><label>Registration<select name="registration">${registrations.map(row => option(row.id, `${row.name} (${row.gstin})`, registration.id)).join('')}</select></label>${monthPicker('month', 'Correction return period', month, firstFy, esc)}<button type="submit">Show corrections</button></form>`;
   const choose = `<form id="amendment-document-form" class="toolbar amendment-choose"><label class="grow">Find a posted outward document<input name="q" type="search" autocomplete="off" placeholder="Number, recipient or evidence reference" value="${esc(query.get('q') || '')}"></label><label class="grow">Posted document<select name="invoiceId" aria-describedby="amendment-document-count">${documentOptions(documents, selected, esc)}</select></label><button type="button" class="ghost" data-open-amendment-document>Open document</button><div class="amendment-pages" data-amendment-document-pages></div><p id="amendment-document-count" class="form-note amendment-transient" role="status"></p><p class="form-message alert" data-amendment-browser-error role="alert"></p></form>`;
   const actual = selected?.actual;
   const prior = actual ? normalized(actual) : null;
@@ -170,7 +170,7 @@ export async function viewGstAmendments(route, token, ui) {
     <form id="amendment-review" class="form-grid amendment-form">
       <fieldset><legend>Earlier GSTR-1 filing</legend><div class="form-grid">
         ${monthPicker('originalPeriod', 'Original reported period', actual.date.slice(0, 7), firstFy, esc)}${field('originalFilingReference', 'Original filing reference', '', 'required maxlength="240" spellcheck="false"')}
-        ${field('originalFiledDate', 'Original GSTR-1 filing date', '', 'type="date" required')}<label class="check"><input type="checkbox" name="confirmedFiled" required><span>The original GSTR-1 was filed, supported by the reference above.</span></label><div id="amendment-source-file" class="wide amendment-source-file"></div><div class="wide" data-amendment-source-state></div>
+        ${field('originalFiledDate', 'Original GSTR-1 filing date', '', 'type="date" required')}<label class="check"><input type="checkbox" name="confirmedFiled" required><span>The original GSTR-1 was filed, supported by the reference above.</span></label><div id="amendment-source-file" class="wide"></div><div class="wide" data-amendment-source-state></div>
       </div></fieldset>
       <fieldset><legend>Previously reported document</legend><div class="form-grid">
         <label>Original return table<select name="originalSection">${Object.entries(SECTIONS).map(([key, label]) => option(key, label, actual.section)).join('')}</select></label>${field('originalNumber', 'Reported document number', prior.number, 'class="code" required maxlength="24" spellcheck="false"')}

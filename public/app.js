@@ -66,12 +66,18 @@ function clearUserDrafts() {
 }
 function setSession(next) {
   const previous = sessionStorage.getItem("ledgercraft-user") || "";
+  let lastLocal = "";
+  try { lastLocal = localStorage.getItem("ledgercraft-last-user") || ""; } catch { /* ignore unavailable storage */ }
   session.signInRequired = Boolean(next.signInRequired);
   session.user = next.user || null;
   if (session.user) {
     /* Drafts and periods on a shared Mac belong to the person who typed them. */
-    if (previous && previous !== session.user.id) clearUserDrafts();
+    if ((previous && previous !== session.user.id) || (lastLocal && lastLocal !== session.user.id)) {
+      clearUserDrafts();
+      bookWarning = { id: "", text: "" };
+    }
     sessionStorage.setItem("ledgercraft-user", session.user.id);
+    try { localStorage.setItem("ledgercraft-last-user", session.user.id); } catch { /* ignore unavailable storage */ }
   }
   applyRole();
 }
@@ -88,6 +94,7 @@ function needSignIn() {
   const showing = Boolean(root.querySelector("#sign-in"));
   session.signInRequired = true;
   session.user = null;
+  bookWarning = { id: "", text: "" };
   applyRole();
   if (!showing) render();
 }
@@ -132,12 +139,13 @@ async function api(path, options = {}) {
     error.status = response.status;
     throw error;
   }
-  if (/^\/api\/companies\/[^/]+\/meta(\?|$)/.test(path)) bookWarning = typeof data.warning === "string" ? data.warning : "";
+  const metaMatch = /^\/api\/companies\/([^/]+)\/meta(\?|$)/.exec(path);
+  if (metaMatch) bookWarning = { id: decodeURIComponent(metaMatch[1]), text: typeof data.warning === "string" ? data.warning : "" };
   return data;
 }
 
 /* Set when the server opened a book from its .bak copy; shown on every page of that company until a clean save. */
-let bookWarning = "";
+let bookWarning = { id: "", text: "" };
 
 function focusNext(form, from) {
   const controls = [...form.querySelectorAll("input, select, textarea, button")].filter(el => !el.disabled && el.offsetParent !== null && el.getAttribute("aria-hidden") !== "true");
@@ -267,7 +275,7 @@ function page({ company, title, lede, error, status, body, locked = false }) {
     <main class="sheet" id="sheet" tabindex="-1">
       <header class="sheet-head"><h1 tabindex="-1">${esc(title)}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ""}</header>
       <div class="print-company">${esc(company?.name || "")}</div>
-      ${company && bookWarning ? `<p class="alert" role="alert">${esc(bookWarning)}</p>` : ""}
+      ${company && bookWarning.id === company.id && bookWarning.text ? `<p class="alert" role="alert">${esc(bookWarning.text)}</p>` : ""}
       ${error ? `<p class="alert" role="alert">${esc(error)}</p>` : ""}
       ${status ? `<p class="status" role="status">${esc(status)}</p>` : ""}
       ${body}
@@ -572,8 +580,9 @@ async function viewIndex(token, error = "") {
     const choice = form.elements.launch.value;
     try {
       await api("/api/workstation", { method: "PUT", body: { loadLastCompany: choice === "last", defaultCompany: choice === "last" ? settings.defaultCompany : choice || null } });
+      if (!still(token)) return;
       form.querySelector("[role=status]").textContent = "Preference saved.";
-    } catch (err) { showAlert(err.message, form); }
+    } catch (err) { if (still(token) && !err.signIn) showAlert(err.message, form); }
   });
   document.querySelector("#new-company")?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -586,8 +595,10 @@ async function viewIndex(token, error = "") {
         method: "POST",
         body: { name: data.get("name"), booksFrom: data.get("booksFrom") },
       });
+      if (!still(token)) return;
       location.hash = `#/c/${created.company.id}`;
     } catch (err) {
+      if (!still(token) || err.signIn) return;
       button.disabled = false;
       showAlert(err.message, form);
     }
@@ -597,8 +608,10 @@ async function viewIndex(token, error = "") {
     button.disabled = true;
     try {
       const created = await api("/api/specimen", { method: "POST", body: {} });
+      if (!still(token)) return;
       location.hash = `#/c/${created.company.id}`;
     } catch (err) {
+      if (!still(token) || err.signIn) return;
       button.disabled = false;
       showAlert(err.message, document.querySelector("#new-company"));
     }
@@ -845,8 +858,9 @@ async function viewGroups(token, id) {
       const saved = await api(`/api/companies/${encodeURIComponent(id)}/groups${editing ? `/${encodeURIComponent(editing.id)}` : ""}`, {
         method: editing ? "PUT" : "POST", body: { name: form.elements.name.value, parentId: form.elements.parentId.value, expected: editing ? { name: editing.name } : undefined, slim: true },
       });
+      if (!still(token)) return;
       renderMerged(id, "group", saved);
-    } catch (error) { unlock(); saving = false; button.disabled = false; showAlert(error.message, form); }
+    } catch (error) { if (!still(token) || error.signIn) return; unlock(); saving = false; button.disabled = false; showAlert(error.message, form); }
   });
   document.querySelector("#group-remove").addEventListener("click", async (event) => {
     if (saving || !editing || !confirm(`Remove group “${editing.name}”?`)) return;
@@ -856,9 +870,10 @@ async function viewGroups(token, id) {
     const unlock = lockEntryForm(form);
     try {
       const saved = await api(`/api/companies/${encodeURIComponent(id)}/groups/${encodeURIComponent(editing.id)}`, { method: "DELETE", body: { expected: { name: editing.name }, slim: true } });
+      if (!still(token)) return;
       renderMerged(id, "group", saved);
     }
-    catch (error) { unlock(); saving = false; button.disabled = false; showAlert(error.message, form); }
+    catch (error) { if (!still(token) || error.signIn) return; unlock(); saving = false; button.disabled = false; showAlert(error.message, form); }
   });
 }
 
@@ -964,25 +979,41 @@ async function viewLedgers(token, id) {
       msmeCategory: isMsme && form.elements.msmeCategory.value ? form.elements.msmeCategory.value : null,
       ...(isMsme ? { msmeAgreement: form.elements.msmeAgreement.checked } : {}),
     };
+    const ledgerExpected = editing ? {
+      name: editing.name, groupId: editing.groupId, opening: editing.opening,
+      ...(Object.hasOwn(editing, "creditDays") ? { creditDays: editing.creditDays } : {}),
+      ...(Object.hasOwn(editing, "msme") ? { msme: editing.msme } : {}),
+      ...(Object.hasOwn(editing, "msmeCategory") ? { msmeCategory: editing.msmeCategory } : {}),
+      ...(Object.hasOwn(editing, "msmeAgreement") ? { msmeAgreement: editing.msmeAgreement } : {}),
+    } : undefined;
     const unlock = lockEntryForm(form);
     try {
       const saved = await api(`/api/companies/${encodeURIComponent(id)}/ledgers${editing ? `/${encodeURIComponent(editing.id)}` : ""}`, {
-        method: editing ? "PUT" : "POST", body: { name: form.elements.name.value, groupId: form.elements.groupId.value, openingPaise: parseRupees(form.elements.opening.value), openingDc: form.elements.openingDc.value, ...terms, ...(editing && form.elements.reason.value.trim() ? { reason: form.elements.reason.value.trim() } : {}), expected: editing ? { name: editing.name, groupId: editing.groupId, opening: editing.opening } : undefined, slim: true },
+        method: editing ? "PUT" : "POST", body: { name: form.elements.name.value, groupId: form.elements.groupId.value, openingPaise: parseRupees(form.elements.opening.value), openingDc: form.elements.openingDc.value, ...terms, ...(editing && form.elements.reason.value.trim() ? { reason: form.elements.reason.value.trim() } : {}), expected: ledgerExpected, slim: true },
       });
+      if (!still(token)) return;
       renderMerged(id, "ledger", saved);
-    } catch (error) { unlock(); saving = false; button.disabled = false; showAlert(error.message, form); }
+    } catch (error) { if (!still(token) || error.signIn) return; unlock(); saving = false; button.disabled = false; showAlert(error.message, form); }
   });
   document.querySelector("#ledger-remove").addEventListener("click", async (event) => {
     if (saving || !editing || !confirm(`Remove ledger “${editing.name}”?`)) return;
     saving = true;
     const button = event.currentTarget;
     button.disabled = true;
+    const ledgerExpected = {
+      name: editing.name, groupId: editing.groupId, opening: editing.opening,
+      ...(Object.hasOwn(editing, "creditDays") ? { creditDays: editing.creditDays } : {}),
+      ...(Object.hasOwn(editing, "msme") ? { msme: editing.msme } : {}),
+      ...(Object.hasOwn(editing, "msmeCategory") ? { msmeCategory: editing.msmeCategory } : {}),
+      ...(Object.hasOwn(editing, "msmeAgreement") ? { msmeAgreement: editing.msmeAgreement } : {}),
+    };
     const unlock = lockEntryForm(form);
     try {
-      const saved = await api(`/api/companies/${encodeURIComponent(id)}/ledgers/${encodeURIComponent(editing.id)}`, { method: "DELETE", body: { expected: { name: editing.name, groupId: editing.groupId, opening: editing.opening }, slim: true } });
+      const saved = await api(`/api/companies/${encodeURIComponent(id)}/ledgers/${encodeURIComponent(editing.id)}`, { method: "DELETE", body: { expected: ledgerExpected, slim: true } });
+      if (!still(token)) return;
       renderMerged(id, "ledger", saved);
     }
-    catch (error) { unlock(); saving = false; button.disabled = false; showAlert(error.message, form); }
+    catch (error) { if (!still(token) || error.signIn) return; unlock(); saving = false; button.disabled = false; showAlert(error.message, form); }
   });
 }
 
@@ -1137,13 +1168,14 @@ async function viewVoucher(token, id, type, voucherId) {
       /* A slim answer carries the voucher and the next numbers. A replayed answer means this
          voucher was already passed by an earlier attempt with the same request, which is success. */
       const saved = await api(path, { method: existing ? "PUT" : "POST", body: payload });
+      if (!still(token)) return;
       sessionStorage.removeItem(draftKey);
       sessionStorage.setItem(dateKey, saved.voucher.date);
       sessionStorage.setItem("financer-flash", `${saved.voucher.number} ${existing ? "saved" : "passed"}.`);
       reuseBook = mergeSlim(id, "voucher", saved);
       const next = `#/c/${id}/v/${encodeURIComponent(type)}`;
       if (location.hash === next) render(); else location.hash = next;
-    } catch (error) { unlock(); saving = false; showAlert(error.message, form); bindDifference(form); }
+    } catch (error) { if (!still(token) || error.signIn) return; unlock(); saving = false; showAlert(error.message, form); bindDifference(form); }
   });
   document.querySelector("#duplicate")?.addEventListener("click", () => {
     sessionStorage.setItem(duplicateKey, JSON.stringify(existing));
@@ -1155,10 +1187,11 @@ async function viewVoucher(token, id, type, voucherId) {
     button.disabled = true;
     try {
       const saved = await api(`/api/companies/${encodeURIComponent(id)}/vouchers/${encodeURIComponent(existing.id)}`, { method: "DELETE", body: { expected: { type: existing.type, date: existing.date, number: existing.number, narration: existing.narration, lines: existing.lines }, slim: true } });
+      if (!still(token)) return;
       mergeSlim(id, "voucher", saved);
       location.hash = `#/c/${id}/daybook`;
     }
-    catch (error) { button.disabled = false; showAlert(error.message, form); }
+    catch (error) { if (!still(token) || error.signIn) return; button.disabled = false; showAlert(error.message, form); }
   });
   if (!existing) { const first = form.querySelector("#lines tr"); if (first) ledgerControl(first).focus(); }
 }

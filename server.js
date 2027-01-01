@@ -208,9 +208,8 @@ export function sessionGate(req, res, context) {
 }
 
 function lockedPage(port) {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ledgercraft</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#e6e8e6;color:#1c1f22;font:15px/1.5 system-ui,sans-serif}main{max-width:34rem;background:#fcfcfa;border:1px solid #d5dee9;border-left:3px solid #a51d2d;padding:28px 32px;border-radius:2px}h1{font-size:22px;margin:0 0 8px}p{margin:8px 0}code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#f4f5f2;padding:2px 6px;border-radius:3px}</style></head>
-<body><main><h1>Open Ledgercraft from its start link</h1><p>This copy of Ledgercraft only answers pages opened from the link it printed when it started, so that other programs on this computer cannot read the books.</p><p>Look in the terminal where you ran <code>npm start</code> for a line like <code>http://127.0.0.1:${port}/?token=…</code> and open that link once. Your browser remembers it afterwards.</p><p>The Mac app does this for you.</p></main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ledgercraft</title><link rel="stylesheet" href="/ledgercraft.css"></head>
+<body data-locked-screen><main class="sheet"><h1>Open Ledgercraft from its start link</h1><p>This copy of Ledgercraft only answers pages opened from the link it printed when it started, so that other programs on this computer cannot read the books.</p><p>Look in the terminal where you ran <code>npm start</code> for a line like <code>http://127.0.0.1:${port}/?token=…</code> and open that link once. Your browser remembers it afterwards.</p><p>The Mac app does this for you.</p></main></body></html>`;
 }
 
 function staticPath(urlPath) {
@@ -270,7 +269,9 @@ export async function start({ port = 0, dataDir, home, seedFolder, fallbackPorts
       const port = req.socket.localPort;
       const allowedHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
       const origin = req.headers.origin;
-      const navigation = req.method === "GET" && req.headers["sec-fetch-mode"] === "navigate" && !req.url.startsWith("/api/");
+      const url = new URL(req.url, "http://127.0.0.1");
+      const parts = url.pathname.split("/").filter(Boolean);
+      const navigation = req.method === "GET" && req.headers["sec-fetch-mode"] === "navigate" && !url.pathname.startsWith("/api/");
       if (!allowedHosts.includes(req.headers.host) || (origin && origin !== "http://" + req.headers.host) ||
           (["cross-site", "same-site"].includes(req.headers["sec-fetch-site"]) && !navigation)) {
         send(res, 403, { error: "Open Ledgercraft on this Mac" });
@@ -282,8 +283,6 @@ export async function start({ port = 0, dataDir, home, seedFolder, fallbackPorts
       res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
       res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
       res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-      const url = new URL(req.url, "http://127.0.0.1");
-      const parts = url.pathname.split("/").filter(Boolean);
       if (token) {
         const bearer = /^Bearer\s+(\S+)$/.exec(req.headers.authorization || "")?.[1];
         // Compatibility for this release only: a browser opened before cookies were scoped by
@@ -295,7 +294,7 @@ export async function start({ port = 0, dataDir, home, seedFolder, fallbackPorts
         const legacy = scoped === null && sameToken(cookieValue(req, SESSION_COOKIE), token);
         const authorised = sameToken(scoped, token) || legacy || sameToken(bearer, token);
         if (legacy) appendCookie(res, sessionCookie(port, token));
-        if (url.pathname === "/" && url.searchParams.has("token")) {
+        if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/" && url.searchParams.has("token")) {
           if (!sameToken(url.searchParams.get("token"), token)) {
             res.writeHead(403, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
             res.end(lockedPage(port));
@@ -311,7 +310,8 @@ export async function start({ port = 0, dataDir, home, seedFolder, fallbackPorts
           return;
         }
         if (!authorised) {
-          if (url.pathname === "/" || url.pathname === "/index.html") {
+          const isIndex = staticPath(url.pathname)?.toLowerCase() === path.join(publicDir, "index.html").toLowerCase();
+          if (isIndex) {
             res.writeHead(403, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
             res.end(lockedPage(port));
             return;

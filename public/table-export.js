@@ -8,7 +8,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 
 function csvField(value) {
   const text = String(value ?? "");
-  return /[",\r\n]|^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return /[",\t\r\n]|^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** A money cell's text as a plain number without thousands separators, or "" for a dash. */
@@ -22,7 +22,7 @@ export function plainAmount(text) {
 /** Text cells that a spreadsheet would read as a formula get a leading apostrophe. Numbers stay numbers. */
 function safeText(text) {
   const value = String(text ?? "");
-  if (FORMULA_START.test(value) && !PLAIN_NUMBER.test(value.trim())) return "'" + value;
+  if (FORMULA_START.test(value) && (/^[\t\r\n]/.test(value) || !PLAIN_NUMBER.test(value.trim()))) return "'" + value;
   return value;
 }
 

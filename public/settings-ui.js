@@ -205,5 +205,10 @@ export async function viewSettings(route, token, ui) {
     for (const form of lockTarget.querySelectorAll("[data-lock]")) bindLockForm(form);
   };
   paintLocks();
+  if (ui.isOwner && !ui.isOwner()) {
+    for (const form of [numberingForm, ...lockTarget.querySelectorAll(".lock-form")]) {
+      for (const el of form.querySelectorAll("input, select, textarea, button")) el.disabled = true;
+    }
+  }
   return true;
 }

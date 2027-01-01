@@ -75,7 +75,8 @@ const readDraft = key => { try { return JSON.parse(sessionStorage.getItem(key) |
 const writeDraft = (key, value) => { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing */ } };
 const dropDraft = key => { try { sessionStorage.removeItem(key); } catch { /* private browsing */ } };
 
-export function showMatches(target, result, { esc, href, formatINR }) {
+export function showMatches(target, result, { esc, href, formatINR, api, canWrite }) {
+  const send = api || request;
   const companyPath = "/api/companies/" + href.slice("#/c/".length);
   const statement = result.statement && result.statement.id ? result.statement : null;
   const hashRegistration = new URLSearchParams(location.hash.split("?")[1] || "").get("registration") || "";
@@ -213,7 +214,7 @@ export function showMatches(target, result, { esc, href, formatINR }) {
   const draftKey = rowKey => `ledgercraft-ims-draft:${statement?.id}:${rowKey}`;
   function formRow(r) {
     const draft = readDraft(draftKey(r.rowKey)) || {};
-    const disallowPending = r.type === "Credit Note" || (["b2ba", "cdnra"].includes(r.section) && Number.isFinite(r.bookValue) && Number.isFinite(r.portalValue) && r.portalValue < r.bookValue);
+    const disallowPending = r.allowPending === false || (r.allowPending === undefined && (r.type === "Credit Note" || (["b2ba", "cdnra"].includes(r.section) && Number.isFinite(r.bookValue) && Number.isFinite(r.portalValue) && r.portalValue < r.bookValue)));
     const allowedActions = disallowPending ? IMS_ACTIONS.filter(value => value !== "pending") : IMS_ACTIONS;
     const current = r.ims?.source === "recorded" && !r.ims.inherited ? r.ims.action : "";
     const chosen = allowedActions.includes(draft.action) ? draft.action : (allowedActions.includes(current) ? current : "accept");
@@ -283,7 +284,7 @@ export function showMatches(target, result, { esc, href, formatINR }) {
       const history = Array.isArray(row.history) ? row.history : null;
       const expected = { recordId: history ? history.at(-1)?.id ?? null : row.ims?.source === "recorded" && !row.ims.inherited ? row.ims.recordId : null };
       try {
-        const saved = await request(`${companyPath}/gst-returns/ims/actions`, { method: "POST", body: { registration: registrationId, statementId: statement.id, rowKey, action, reason, at, requestId: form.dataset.requestId, expected } });
+        const saved = await send(`${companyPath}/gst-returns/ims/actions`, { method: "POST", body: { registration: registrationId, statementId: statement.id, rowKey, action, reason, at, requestId: form.dataset.requestId, expected } });
         if (!target.isConnected) return;
         dropDraft(draftKey(rowKey));
         Object.assign(row, { ims: saved.ims, history: saved.history });
@@ -293,7 +294,7 @@ export function showMatches(target, result, { esc, href, formatINR }) {
         const again = table.querySelector(`[data-ims-open="${CSS.escape(rowKey)}"]`);
         if (again) again.focus(); else statusLine.focus({ preventScroll: true });
       } catch (error) {
-        if (!target.isConnected) return;
+        if (!target.isConnected || error.signIn) return;
         form.dataset.busy = "false"; button.disabled = false;
         formAlert(form, error.message);
       }
@@ -304,14 +305,14 @@ export function showMatches(target, result, { esc, href, formatINR }) {
   async function refresh() {
     if (!statement || !registrationId) return;
     try {
-      const view = await request(`${companyPath}/gst-returns/ims?${new URLSearchParams({ registration: registrationId, statement: statement.id })}`);
+      const view = await send(`${companyPath}/gst-returns/ims?${new URLSearchParams({ registration: registrationId, statement: statement.id })}`);
       if (!target.isConnected) return;
       model = { ...model, ...view, results: [...view.rows, ...(view.bookOnly || [])], gstin: view.gstin || model.gstin, month: view.month || model.month };
       historyLoaded = true;
       paintSummary();
       drawTable();
     } catch (error) {
-      if (!target.isConnected) return;
+      if (!target.isConnected || error.signIn) return;
       historyLoaded = true;
       drawTable();
       statusLine.textContent = "";
@@ -412,7 +413,7 @@ export function showMatches(target, result, { esc, href, formatINR }) {
       form.dataset.busy = "true"; button.disabled = true;
       form.dataset.requestId ||= REQUEST_ID();
       try {
-        const saved = await request(`${companyPath}/gst-returns/reconcile-2b/settings`, { method: "POST", body: { tolerance, dateToleranceDays, requestId: form.dataset.requestId, expected: { tolerance: settings.tolerance, dateToleranceDays: settings.dateToleranceDays } } });
+        const saved = await send(`${companyPath}/gst-returns/reconcile-2b/settings`, { method: "POST", body: { tolerance, dateToleranceDays, requestId: form.dataset.requestId, expected: { tolerance: settings.tolerance, dateToleranceDays: settings.dateToleranceDays } } });
         if (!target.isConnected) return;
         dropDraft(toleranceDraftKey);
         const next = { ...settings, ...saved.settings };
@@ -422,7 +423,7 @@ export function showMatches(target, result, { esc, href, formatINR }) {
         } else paintSettings(next, saved.replayed ? "These limits were already saved." : "Tolerance saved. Match the files again to apply the new limits.");
         settingsBox.querySelector("[data-tolerance-status]")?.focus({ preventScroll: true });
       } catch (error) {
-        if (!target.isConnected) return;
+        if (!target.isConnected || error.signIn) return;
         form.dataset.busy = "false"; button.disabled = false;
         formAlert(form, error.message);
       }
@@ -430,10 +431,10 @@ export function showMatches(target, result, { esc, href, formatINR }) {
   }
   async function loadSettings() {
     try {
-      const settings = await request(`${companyPath}/gst-returns/reconcile-2b/settings`);
+      const settings = await send(`${companyPath}/gst-returns/reconcile-2b/settings`);
       if (target.isConnected) paintSettings(settings);
     } catch (error) {
-      if (target.isConnected) settingsBox.innerHTML = `<p class="quiet">The matching tolerance could not be loaded. ${esc(error.message)}</p>`;
+      if (target.isConnected && !error.signIn) settingsBox.innerHTML = `<p class="quiet">The matching tolerance could not be loaded. ${esc(error.message)}</p>`;
     }
   }
 
@@ -474,12 +475,12 @@ export function showMatches(target, result, { esc, href, formatINR }) {
       button.disabled = true;
       try {
         const query = new URLSearchParams({ asOf, ...(registrationId ? { registration: registrationId } : {}) });
-        const next = await request(`${companyPath}/gst-returns/ims/rule37?${query}`);
+        const next = await send(`${companyPath}/gst-returns/ims/rule37?${query}`);
         if (!target.isConnected) return;
         paintRule37(next, `${plural((next.rows || []).length, "invoice")} unpaid beyond 180 days as at ${dateLabel(asOf)}.`);
         rule37Box.querySelector('[name="asOf"]').focus();
       } catch (failure) {
-        if (!target.isConnected) return;
+        if (!target.isConnected || failure.signIn) return;
         button.disabled = false;
         error.textContent = failure.message; error.scrollIntoView({ block: "nearest" }); error.focus({ preventScroll: true });
       }
@@ -489,9 +490,10 @@ export function showMatches(target, result, { esc, href, formatINR }) {
   paintSummary();
   drawTable();
   paintRule37(result.rule37);
-  readRole().then(role => {
+  const resolveEditable = canWrite ? Promise.resolve(Boolean(canWrite())) : readRole().then(role => role === "owner" || role === "accountant");
+  resolveEditable.then(editable => {
     if (!target.isConnected) return;
-    canEdit = role === "owner" || role === "accountant";
+    canEdit = editable;
     paintSummary();
     loadSettings();
     if (statement) refresh(); else drawTable();

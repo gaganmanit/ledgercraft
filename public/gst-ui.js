@@ -65,7 +65,7 @@ async function viewRegister(route, token, ui) {
   sessionStorage.removeItem(flashKey);
   const typeOptions = TYPES.map(type => `<option>${type}</option>`).join("");
   document.title = `Invoice register · ${company.name}`;
-  root.innerHTML = page({ company, kicker: "Billing", title: "Invoice register", folio: "Ir", status: flash, body: `<div class="gst-workspace">${periodBar(range)}<div class="toolbar gst-register-filters"><label class="grow">Search invoices<input name="invoiceSearch" type="search" placeholder="Number, party, GSTIN or narration" autocomplete="off"></label><label>Document type<select name="invoiceType"><option value="">All documents</option>${typeOptions}</select></label></div>
+  root.innerHTML = page({ company, kicker: "Billing", title: "Invoice register", folio: "Ir", status: flash, body: `<div class="gst-workspace">${periodBar(range)}<div class="toolbar"><label class="grow">Search invoices<input name="invoiceSearch" type="search" placeholder="Number, party, GSTIN or narration" autocomplete="off"></label><label>Document type<select name="invoiceType"><option value="">All documents</option>${typeOptions}</select></label></div>
       <div class="table-scroll" data-invoice-list><table class="gst-register-table"><thead><tr><th>Date</th><th>Document</th><th>Party</th><th class="figure">Taxable (₹)</th><th class="figure">Tax (₹)</th><th class="figure">Amount due (₹)</th></tr></thead><tbody data-invoice-rows></tbody>
       <tfoot><tr class="total"><th scope="row" colspan="3" data-invoice-count></th><td class="figure" data-total-taxable></td><td class="figure" data-total-tax></td><td class="figure" data-total-due></td></tr></tfoot></table></div>
       ${moreRows()}<p class="sr" data-invoice-status role="status"></p></div>` });
@@ -188,8 +188,9 @@ export async function viewGst(route, token, ui) {
       <label data-window hidden>IRP reporting window<select name="window"><option value="">Standard</option><option value="30">30 days</option></select></label>
       <label class="wide" data-declaration hidden>Rule 46(s) declaration for this registration<textarea name="declaration" maxlength="1200" rows="3"></textarea></label>
       <div class="wide actions"><button type="submit">Save applicability</button></div>${message}</form></details>` : "";
-    const itemRows = items.map(item => `<tr><th scope="row"><button class="link gst-edit-master" type="button" data-edit-item="${esc(item.id)}" aria-label="Edit ${esc(item.name)}">${esc(item.name)}</button><small class="gst-detail">${esc(item.kind === "service" ? "Service" : "Goods")}</small>${item.kind === "goods" ? `<small class="gst-detail"><a href="${book}/stock-item/${encodeURIComponent(item.id)}">Stock ledger and costing</a></small>` : ""}</th><td class="code">${esc(item.hsnSac)}</td><td>${esc(item.unit)}</td><td class="gst-num">${item.kind === "goods" ? esc(state.inventory?.find(row => row.itemId === item.id)?.quantity || item.openingQuantity) : "—"}</td><td class="gst-num">${decimal(item.gstRateBps)}%</td><td class="figure">${money(item.pricePaise)}</td></tr>`).join("");
-    const partyRows = parties.map(party => `<tr><th scope="row"><button class="link gst-edit-master" type="button" data-edit-party="${esc(party.id)}" aria-label="Edit ${esc(party.name)}">${esc(party.name)}</button>${compositionDealerPill(party)}${Number.isInteger(party.creditDays) ? `<small class="quiet">${party.creditDays === 1 ? "1 credit day" : `${party.creditDays} credit days`}</small>` : ""}</th><td>${party.gstin ? `<span class="code">${esc(party.gstin)}</span>` : '<span class="quiet">Unregistered</span>'}</td><td>${esc(stateName(party.stateCode))}</td><td>${esc(ROLES[party.kind] || party.kind)}</td></tr>`).join("");
+    const writable = !ui.canWrite || Boolean(ui.canWrite());
+    const itemRows = items.map(item => `<tr><th scope="row">${writable ? `<button class="link gst-edit-master" type="button" data-edit-item="${esc(item.id)}" aria-label="Edit ${esc(item.name)}">${esc(item.name)}</button>` : `<span>${esc(item.name)}</span>`}<small class="gst-detail">${esc(item.kind === "service" ? "Service" : "Goods")}</small>${item.kind === "goods" ? `<small class="gst-detail"><a href="${book}/stock-item/${encodeURIComponent(item.id)}">Stock ledger and costing</a></small>` : ""}</th><td class="code">${esc(item.hsnSac)}</td><td>${esc(item.unit)}</td><td class="gst-num">${item.kind === "goods" ? esc(state.inventory?.find(row => row.itemId === item.id)?.quantity || item.openingQuantity) : "—"}</td><td class="gst-num">${decimal(item.gstRateBps)}%</td><td class="figure">${money(item.pricePaise)}</td></tr>`).join("");
+    const partyRows = parties.map(party => `<tr><th scope="row">${writable ? `<button class="link gst-edit-master" type="button" data-edit-party="${esc(party.id)}" aria-label="Edit ${esc(party.name)}">${esc(party.name)}</button>` : `<span>${esc(party.name)}</span>`}${compositionDealerPill(party)}${Number.isInteger(party.creditDays) ? `<small class="quiet">${party.creditDays === 1 ? "1 credit day" : `${party.creditDays} credit days`}</small>` : ""}</th><td>${party.gstin ? `<span class="code">${esc(party.gstin)}</span>` : '<span class="quiet">Unregistered</span>'}</td><td>${esc(stateName(party.stateCode))}</td><td>${esc(ROLES[party.kind] || party.kind)}</td></tr>`).join("");
     render("GST setup & catalog", `<section class="subsection"><h2>Business registration</h2>${registrations.length ? `<label class="gst-registration-choice">Registration<select data-registration-choice>${registrationOptions()}<option value="">Add another registration</option></select></label>` : `<p class="subsection-intro">Enter the GSTIN and address that will print on your invoices.</p>`}<form id="gst-registration" class="form-grid">
       <input type="hidden" name="id" value="${esc(registration.id || "")}">
       ${field("name", "Registration name", registration.name || company.name, 'required maxlength="80"')}
@@ -297,6 +298,13 @@ export async function viewGst(route, token, ui) {
       const form = root.querySelector("#gst-item"); form.reset(); form.elements.id.value = ""; form.elements.openingQuantity.disabled = false; itemSummary.textContent = "Add a product or service"; form.elements.name.focus();
     });
     root.querySelector("[data-new-party]").addEventListener("click", () => { const form = root.querySelector("#gst-party"); form.reset(); form.elements.id.value = ""; setCompositionDealer(form, null); partySummary.textContent = "Add a customer or supplier"; form.elements.name.focus(); });
+    if (!writable) {
+      for (const selector of ["#gst-registration", "#gst-turnover", "#gst-irp-policy"]) {
+        const form = root.querySelector(selector);
+        if (!form) continue;
+        for (const el of form.querySelectorAll("input, select, textarea, button")) el.disabled = true;
+      }
+    }
     root.querySelector('#gst-item [name="kind"]').addEventListener("change", event => {
       const opening = root.querySelector('#gst-item [name="openingQuantity"]');
       opening.disabled = event.target.value === "service";
@@ -322,7 +330,7 @@ export async function viewGst(route, token, ui) {
       invoice.reverseCharge ? `<a class="button" href="${book}/gst-rcm">Review RCM payments and credit</a>` : "",
       invoice.direction === "sales" ? `<a class="button" href="${book}/gst-exchange/${esc(invoice.id)}">Prepare e-invoice and e-way bill</a>` : "",
     ].join("");
-    render(title, `<div class="actions gst-toolbar"><button type="button" data-gst-print>Print ${esc(documentTitle(invoice).toLowerCase())}</button>${links}</div>${tallyInvoiceReferences(invoice,company.id,esc)}<p class="gst-filing-status">${docStatus}</p>${documentMarkup(invoice, { esc, money, stateName, irpPrint, title, declaration: irpStatus?.declaration || "" })}`, "In");
+    render(title, `<div class="actions"><button type="button" data-gst-print>Print ${esc(documentTitle(invoice).toLowerCase())}</button>${links}</div>${tallyInvoiceReferences(invoice,company.id,esc)}<p class="gst-filing-status">${docStatus}</p>${documentMarkup(invoice, { esc, money, stateName, irpPrint, title, declaration: irpStatus?.declaration || "" })}`, "In");
     root.querySelector("[data-gst-print]").addEventListener("click", () => window.print());
     return true;
   }
@@ -453,7 +461,7 @@ async function composeInvoice(context) {
   let lines = Array.isArray(draft?.lines) && draft.lines.length ? draft.lines : [freshLine()];
   const requestId = draft?.requestId || crypto.randomUUID();
   const select = (name, label, options) => `<label>${label}<select name="${name}">${options}</select></label>`;
-  render("New invoice", `<form id="gst-compose" class="gst-compose">
+  render("New invoice", `<form id="gst-compose">
     <div class="gst-draft-status"><span><span data-draft-status role="status">${esc(draftNote)}</span>${setAsideDraft ? ` <a href="${book}/gst-invoice" data-set-aside-draft>Return to the forward-charge draft</a>` : ""}</span><button type="button" class="danger" data-discard-draft>Clear draft</button></div>
     <div class="form-grid">
       ${select("type", "Document type", TYPES.map(type => `<option>${type}</option>`).join(""))}
@@ -472,7 +480,7 @@ async function composeInvoice(context) {
       <label data-note-field hidden>Original invoice<select name="originalInvoiceId"><option value="">Not in these books (enter its number and date)</option>${invoices.filter(row => row.type === "Sales" || row.type === "Purchase").map(row => `<option value="${esc(row.id)}">${esc(row.number)}, ${esc(row.party?.name)}, ${dateLabel(row.date)}</option>`).join("")}</select></label>
       <label data-note-field hidden>Original invoice number<input name="originalNumber" maxlength="16" value="${esc(fields.originalNumber)}" class="code" spellcheck="false"></label>
       <label data-note-field hidden>Original invoice date<input name="originalDate" type="date" value="${esc(fields.originalDate)}"></label>
-      <fieldset data-rcm-fields hidden class="gst-rcm-facts"><legend>Reverse-charge facts</legend><div class="form-grid">
+      <fieldset data-rcm-fields hidden><legend>Reverse-charge facts</legend><div class="form-grid">
         <label class="wide">Applicable section and notification reference<input name="rcmBasis" value="${esc(fields.rcmBasis)}" maxlength="240"></label>
         <label class="wide check"><input type="checkbox" name="rcmConfirmed"><span>RCM applicability and the notification conditions have been reviewed for this supply.</span></label>
         <label data-rcm-inward>Supply received on<input type="date" name="rcmReceiptDate" value="${esc(fields.rcmReceiptDate)}"></label>
@@ -648,7 +656,7 @@ async function composeInvoice(context) {
       const { invoice } = await api(`${base}/preview`, { method: "POST", body: payload() });
       if (!still(token) || current !== sequence || posting) return;
       const tax = invoice.totals;
-      setPreview(`<p class="gst-preview-number">Document number <strong class="code">${esc(invoice.number)}</strong></p><dl class="doc-totals gst-preview-breakdown"><div><dt>Taxable value</dt><dd>₹ ${money(tax.taxablePaise)}</dd></div>${COMPONENTS.filter(([, key]) => tax[key]).map(([name, key]) => `<div><dt>${name}</dt><dd>₹ ${money(tax[key])}</dd></div>`).join("")}<div class="doc-total gst-preview-total"><dt>${invoice.reverseCharge ? "Party amount due" : "Document total"}</dt><dd>₹ ${money(invoice.partyDuePaise ?? tax.totalPaise)}</dd></div></dl>`, "amounts");
+      setPreview(`<p class="gst-preview-number">Document number <strong class="code">${esc(invoice.number)}</strong></p><dl class="doc-totals"><div><dt>Taxable value</dt><dd>₹ ${money(tax.taxablePaise)}</dd></div>${COMPONENTS.filter(([, key]) => tax[key]).map(([name, key]) => `<div><dt>${name}</dt><dd>₹ ${money(tax[key])}</dd></div>`).join("")}<div class="doc-total gst-preview-total"><dt>${invoice.reverseCharge ? "Party amount due" : "Document total"}</dt><dd>₹ ${money(invoice.partyDuePaise ?? tax.totalPaise)}</dd></div></dl>`, "amounts");
       postButton.disabled = false;
     } catch (error) {
       if (still(token) && current === sequence) setPreview(`<p class="form-message alert">${esc(error.message)}</p>`, "error:" + error.message);
@@ -904,7 +912,7 @@ function documentMarkup(invoice, helpers) {
     <p class="hint gst-doc-pricing">Rates ${invoice.pricing === "inclusive" ? "include" : "exclude"} tax.</p>
     <div class="gst-doc-close">
       <div class="gst-doc-foot">
-        <div class="gst-doc-notes"><p class="gst-doc-words"><span>Amount in words</span> ${esc(amountInWords(payable))}</p>${invoice.narration ? `<p class="gst-doc-terms"><span>Terms</span> ${esc(invoice.narration).replace(/\n/g, "<br>")}</p>` : ""}</div>
+        <div class="gst-doc-notes"><p><span>Amount in words</span> ${esc(amountInWords(payable))}</p>${invoice.narration ? `<p><span>Terms</span> ${esc(invoice.narration).replace(/\n/g, "<br>")}</p>` : ""}</div>
         <dl class="doc-totals"><div><dt>Taxable value</dt><dd>₹ ${money(totals.taxablePaise)}</dd></div>${components.map(([label, key]) => `<div><dt>${label}</dt><dd>₹ ${money(totals[key])}</dd></div>`).join("")}<div${invoice.reverseCharge ? "" : ' class="doc-total"'}><dt>${invoice.reverseCharge ? "Assessed value including RCM tax" : "Total"}</dt><dd>₹ ${money(totals.totalPaise)}</dd></div>${invoice.reverseCharge ? `<div class="doc-total"><dt>${purchase ? "Amount payable to supplier" : "Amount due from recipient"}</dt><dd>₹ ${money(invoice.partyDuePaise)}</dd></div>` : ""}</dl>
       </div>
       ${helpers.declaration ? `<p class="doc-endorsement">${esc(helpers.declaration)}</p>` : ""}

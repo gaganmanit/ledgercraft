@@ -26,6 +26,7 @@ export function installFinder({ api, esc, parseRoute, routes }) {
   }
   field.addEventListener("input", () => { serial++; clearTimeout(timer); timer = setTimeout(update, 90); });
   function open() {
+    if (document.querySelector("#sign-in")) return;
     if (!dialog.open) dialog.showModal();
     field.value = "";
     field.focus();

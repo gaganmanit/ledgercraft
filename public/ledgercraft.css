@@ -752,3 +752,9 @@ tr.party-period-total th, tr.party-period-total td { border-top: 1px solid var(-
   .voucher-doc .voucher-narration, .voucher-doc .voucher-signatures { break-inside: avoid; }
   .voucher-doc .voucher-signatures { break-before: avoid; margin-top: 56pt; }
 }
+
+/* Unauthenticated start-link notice (moved from inline style in server.js for CSP style-src 'self'). */
+body[data-locked-screen] { display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+body[data-locked-screen] > .sheet { max-width: 34rem; margin: 0; padding: 32px; }
+body[data-locked-screen] > .sheet h1 { font-size: 22px; margin-bottom: 12px; }
+body[data-locked-screen] > .sheet p { color: var(--ink-2); }

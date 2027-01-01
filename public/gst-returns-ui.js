@@ -115,7 +115,7 @@ export async function viewReturns(route, token, ui, selectedCreditId) {
     button.disabled=true; savedMessage.textContent=""; formMessage.textContent="";
     try {
       const result=await api(base+"/gst-returns/statements/"+encodeURIComponent(button.dataset.matchSaved));
-      if(still(token)){showMatches(target,result,{esc,href,formatINR});announce(result);}
+      if(still(token)){showMatches(target,result,{esc,href,formatINR,api,canWrite:ui.canWrite});announce(result);}
     } catch(error){ if(still(token))fail(savedMessage,error.message); } finally{button.disabled=false;}
   };
   root.querySelector("#two-b").onsubmit=async e=>{
@@ -137,7 +137,7 @@ export async function viewReturns(route, token, ui, selectedCreditId) {
         savedBox.innerHTML=savedMarkup(report.statements);
       } else result=await api(base+"/gst-returns/reconcile-2b?"+query,{method:"POST",body:await Promise.all(files.map(async file=>JSON.parse(await file.text())))});
       if(!still(token))return;
-      showMatches(target,result,{ esc,href,formatINR });
+      showMatches(target,result,{ esc,href,formatINR,api,canWrite:ui.canWrite });
       announce(result);
     }catch(err){ if(still(token))fail(formMessage,err instanceof SyntaxError?"Choose a valid GSTR-2B JSON file from the GST portal.":err.message); }finally{button.disabled=false;}
   };

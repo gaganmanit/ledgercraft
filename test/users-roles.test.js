@@ -8,12 +8,16 @@ import { createUserDirectory, hashPassphrase, roleRefusal, SESSION_SECONDS, USER
 
 async function withDirectory(run, options = {}) {
   const home = await mkdtemp(path.join(os.tmpdir(), "ledgercraft-users-"));
+  let station;
   try {
-    const station = await openWorkstation(home, path.join(home, "data"));
+    station = await openWorkstation(home, path.join(home, "data"));
     let clock = Date.parse("2026-11-09T09:00:00Z");
     const users = createUserDirectory(station, { key: "k".repeat(48), now: () => clock, ...options });
     await run({ users, station, home, tick: (ms) => { clock += ms; } });
-  } finally { await rm(home, { recursive: true, force: true }); }
+  } finally {
+    await station?.flush?.();
+    await rm(home, { recursive: true, force: true });
+  }
 }
 
 const split = (route) => route.split("/").filter(Boolean);
