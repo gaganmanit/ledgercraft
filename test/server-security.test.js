@@ -49,6 +49,11 @@ test("static files come only from public/ with validators and safe types", () =>
   assert.equal(font.status, 200);
   assert.match(font.headers.get("cache-control"), /immutable/);
   assert.equal((await request("/money.js")).status, 200);
+  for (const shared of ["/state-machine.js", "/gst-amendment-lifecycle.js", "/gst-itc-flows.js", "/edit-log-view.js"]) {
+    const module = await request(shared);
+    assert.equal(module.status, 200, shared);
+    assert.match(module.headers.get("content-type"), /^text\/javascript/, shared);
+  }
   for (const route of ["/../package.json", "/fonts/../../server.js", "/.gitignore", "/%2e%2e/package.json", "/lib/store.js", "/fonts"]) {
     assert.equal((await request(route)).status, 404, route);
   }

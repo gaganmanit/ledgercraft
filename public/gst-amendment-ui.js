@@ -1,10 +1,12 @@
 import { formatINR, fyLabel, parseRupees, todayISO } from '/money.js';
 import { mountAmendmentDispositions } from '/gst-amendment-disposition.js';
+import { amendmentIsActive } from '/gst-amendment-lifecycle.js';
 
 const HEADS = ['igstPaise', 'cgstPaise', 'sgstPaise', 'utgstPaise', 'cessPaise'];
 const RATE_FIELDS = ['taxablePaise', ...HEADS];
 const LABELS = { taxablePaise: 'Taxable value', igstPaise: 'IGST', cgstPaise: 'CGST', sgstPaise: 'SGST', utgstPaise: 'UTGST', cessPaise: 'Cess', invoiceValuePaise: 'Invoice value' };
 const SECTIONS = { b2b: 'Registered recipient (B2B)', b2cl: 'Large interstate consumer invoice (B2CL)', exp: 'Export invoice', cdnr: 'Registered credit or debit note', cdnur: 'Unregistered credit or debit note' };
+/* Tone and label for each AMENDMENT_LIFECYCLE state (lib/gst-amendment-lifecycle.js). */
 const STATUS = { prepared: ['warn', 'Prepared'], withdrawn: ['', 'Withdrawn'], filed: ['ok', 'External filing recorded'] };
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const FY_MONTHS = ['04', '05', '06', '07', '08', '09', '10', '11', '12', '01', '02', '03'];
@@ -148,7 +150,7 @@ export async function viewGstAmendments(route, token, ui) {
   const report = await api(`${base}?${deskQuery}`);
   if (!still(token)) return true;
   const documents = report.documents || [], records = report.records || [];
-  const activeRecord = record => (record.effectiveStatus || record.status) !== 'withdrawn';
+  const activeRecord = record => amendmentIsActive(record.effectiveStatus || record.status);
   const selected = report.selected || documents.find(row => row.invoiceId === route.detail) || documents.find(row => row.supported && !records.some(record => record.invoiceId === row.invoiceId && activeRecord(record))) || documents[0];
   const saved = selected && records.find(record => record.invoiceId === selected.invoiceId && activeRecord(record));
   const href = (invoiceId = selected?.invoiceId || '') => `${book}/gst-amendments${invoiceId ? '/' + encodeURIComponent(invoiceId) : ''}?${query}`;

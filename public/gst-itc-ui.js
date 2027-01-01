@@ -1,4 +1,5 @@
 import { formatINR, parseRupees } from '/money.js';
+import { itcSourceBuckets } from '/gst-itc-flows.js';
 
 const HEADS = ['cgst', 'sgst', 'utgst', 'igst', 'cess'];
 const ACTIONS = { claim: 'Record eligible claim', permanent: 'Record permanent ineligibility', temporary: 'Hold or reverse temporarily', reclaim: 'Reclaim previously reversed credit', 'prior-claim': 'Record a documented earlier claim', 'credit-note': 'Apply linked supplier credit note' };
@@ -139,7 +140,8 @@ function bindReview(ctx) {
   const amountRoot = form.querySelector('[data-itc-allocations]');
   let candidates = [], allocationRows = [];
   const visible = (selector, show) => { form.querySelector(selector).hidden = !show; };
-  const sourceOptions = action => action === 'claim' || action === 'prior-claim' ? ['unreviewed', 'unclaimed', 'temporary-hold', ...(form.elements.correctIneligibility.checked ? ['permanent'] : [])] : action === 'temporary' ? ['claimable', 'unreviewed', 'unclaimed'] : action === 'reclaim' ? ['temporary-reversed', 'temporary-gross'] : ['claimable', 'unreviewed', 'unclaimed', 'temporary-hold', 'temporary-reversed', 'temporary-gross', ...(selected.initialEligibility === 'ineligible' ? ['permanent'] : [])];
+  /* The same legal moves the server replays (lib/gst-itc-flows.js), so the form offers no source it would refuse. */
+  const sourceOptions = action => itcSourceBuckets(action, { correctIneligibility: form.elements.correctIneligibility.checked, reportExistingExpense: selected.initialEligibility === 'ineligible' });
   const chosenStatement = () => form.elements.statementId.value === '' ? null : candidates[Number(form.elements.statementId.value)] || null;
   const activeRows = () => [...amountRoot.querySelectorAll('[data-itc-row]')].filter(row => row.querySelector('[data-itc-choose]').checked);
   const needsServiceReceipt = () => ['claim', 'reclaim', 'prior-claim'].includes(form.elements.action.value) || form.elements.reportingMode.value === 'gross-and-reversal';

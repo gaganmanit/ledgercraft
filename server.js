@@ -47,6 +47,10 @@ const browserModules = {
   "/voucher-entry.js": path.join(root, "lib", "voucher-entry.js"),
   "/money.js": path.join(root, "lib", "money.js"),
   "/gst-line-basis.js": path.join(root, "lib", "gst-line-basis.js"),
+  "/state-machine.js": path.join(root, "lib", "state-machine.js"),
+  "/gst-amendment-lifecycle.js": path.join(root, "lib", "gst-amendment-lifecycle.js"),
+  "/gst-itc-flows.js": path.join(root, "lib", "gst-itc-flows.js"),
+  "/edit-log-view.js": path.join(root, "lib", "edit-log-view.js"),
 };
 const immutable = /\.(woff2|ttf|png)$/;
 

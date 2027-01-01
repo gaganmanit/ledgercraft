@@ -1,4 +1,5 @@
 /* Edit log: the append-only, hash-chained record of every change to the books (Rule 3(1), Companies (Accounts) Rules 2014). */
+import { EDIT_LOG_VIEW } from "/edit-log-view.js";
 
 const PAGE = 100;
 const ENTITIES = [
@@ -74,9 +75,18 @@ export async function viewAudit(route, token, ui) {
   const countLine = root.querySelector("[data-audit-count]");
   const echo = root.querySelector("[data-audit-echo]");
   const printLine = root.querySelector("[data-audit-print]");
+  const nextButton = root.querySelector("[data-audit-next]");
   let entries = [];
   let total = 0;
   let request = 0;
+  let painted = false;
+  /* One of EDIT_LOG_VIEW's states (lib/edit-log-view.js); move only through advance(). */
+  let phase = EDIT_LOG_VIEW.initial;
+  const advance = event => {
+    phase = EDIT_LOG_VIEW.transition(phase, event);
+    nextButton.disabled = phase === "appending";
+    if (phase === "appending") nextButton.setAttribute("aria-busy", "true"); else nextButton.removeAttribute("aria-busy");
+  };
   let filters = { ...initial };
 
   const filterValues = () => ({ from: form.elements.from.value, to: form.elements.to.value, entity: form.elements.entity.value, q: form.elements.q.value.trim() });
@@ -124,6 +134,7 @@ export async function viewAudit(route, token, ui) {
     chainBox.innerHTML = `<p><span class="pill bad">${first ? `Chain broken at line ${esc(count(first))}` : "Chain broken"}</span> <span class="quiet">The edit log file has been changed outside Ledgercraft. Restore it from a backup and keep this copy for review.</span></p>${problems.length ? `<ul class="attention-rule">${problems.map(problem => `<li>Line ${esc(count(problem.line))}: ${esc(problem.reason)}</li>`).join("")}</ul>` : ""}`;
   };
   const paint = () => {
+    painted = true;
     echo.textContent = describe();
     printLine.textContent = `Edit log for ${describe()}. ${count(entries.length)} of ${count(total)} entries shown.`;
     bodyBox.removeAttribute("aria-busy");
@@ -145,6 +156,9 @@ export async function viewAudit(route, token, ui) {
     errorBox.scrollIntoView({ block: "nearest" });
   };
   const load = async (append = false) => {
+    /* The next page belongs to the list on screen: not while a read for other filters is on its way. */
+    if (append && !EDIT_LOG_VIEW.can(phase, "more")) return;
+    advance(append ? "more" : "reload");
     const ticket = ++request;
     const offset = append ? entries.length : 0;
     if (!append) bodyBox.setAttribute("aria-busy", "true");
@@ -156,9 +170,17 @@ export async function viewAudit(route, token, ui) {
       total = data.total || 0;
       paintChain(data);
       paint();
+      advance("loaded");
     } catch (error) {
       if (!still(token) || ticket !== request) return;
+      advance("failed");
       bodyBox.removeAttribute("aria-busy");
+      if (phase === "failed") {
+        /* The rows on screen, if any, belong to earlier filters: they cannot be extended, and
+           "Reading the edit log." must not stay up once the read has failed. */
+        more.hidden = true;
+        if (!painted) bodyBox.replaceChildren();
+      }
       showError(error.message);
     }
   };
@@ -178,7 +200,7 @@ export async function viewAudit(route, token, ui) {
   form.addEventListener("input", apply);
   form.addEventListener("change", apply);
   form.addEventListener("submit", event => { event.preventDefault(); apply(); });
-  root.querySelector("[data-audit-next]").addEventListener("click", () => load(true));
+  nextButton.addEventListener("click", () => load(true));
   await load(false);
   return true;
 }

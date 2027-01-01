@@ -1,4 +1,5 @@
 import { todayISO } from "/money.js";
+import { AMENDMENT_LIFECYCLE } from "/gst-amendment-lifecycle.js";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const monthLabel = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value || "") ? `${MONTH_NAMES[Number(value.slice(5, 7)) - 1]} ${value.slice(0, 4)}` : value || "";
@@ -7,7 +8,8 @@ export function mountAmendmentDispositions(root, {records,revision,endpoint,api,
   const byId = new Map(records.map(record => [record.id,record]));
   for (const mount of root.querySelectorAll("[data-amendment-disposition]")) {
     const record = byId.get(mount.dataset.amendmentDisposition);
-    if (!record || record.effectiveStatus !== "prepared") continue;
+    /* Only a record the lifecycle still lets move (a prepared one) offers a disposition form. */
+    if (!record || !AMENDMENT_LIFECYCLE.eventsFrom(record.effectiveStatus).length) continue;
     const period = monthLabel(record.amendmentPeriod);
     mount.innerHTML = `<details class="amendment-disposition"><summary>Update filing status</summary>
       <form class="form-grid"><label>Action<select name="action">

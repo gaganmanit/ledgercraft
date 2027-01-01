@@ -351,6 +351,20 @@ test('confirmed external filing is recorded with exact evidence and prevents wit
   assert.equal(buildAmendmentEvent(f.company, f.vouchers, 'record-filing', filed.input).replayed, true);
 });
 
+test('a filed correction is terminal: a second disposition smuggled into the saved history is refused on read and on replay', () => {
+  const f = fixture(); const record = save(f).record;
+  const filed = disposition(f, 'record-filing', record);
+  const master = f.company.gst.outwardAmendments;
+  // Hand-edited file: the same record both filed and then withdrawn.
+  const { filing, ...request } = filed.event.request;
+  const second = { ...filed.event, id: 'amend-event-' + 'b'.repeat(20), action: 'withdraw', sequence: master.revision + 1,
+    request: { ...request, confirmedUnfiled: true, requestId: 'public-disposition-smuggled', revision: master.revision } };
+  master.events.push(second); master.revision += 1;
+  assert.throws(() => activeOutwardAmendments(f.company, f.vouchers), /Invalid outward amendment disposition/);
+  assert.throws(() => outwardAmendmentState(f.company, f.vouchers, { registrationId: 'reg', month: '2026-05' }), /Invalid outward amendment disposition/);
+  assert.throws(() => assertOutwardAmendments(f.company, f.vouchers), /Only an active unfiled preparation can be withdrawn or marked filed/);
+});
+
 test('dispositions require explicit unfiled/filed evidence and enforce actual filing cutoff instead of asserting success', () => {
   const f = fixture(); const record = save(f).record;
   assert.throws(() => disposition(f, 'withdraw', record, { confirmedUnfiled: false }), /Confirm that this preparation has not been filed/);
